@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From Tinkering to a New Way of Working — Conor Keena</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgcng9IjE4IiBmaWxsPSIjNjhCN0MzIi8+PC9zdmc+">
+<style>
+  :root{
+    --brand:#68B7C3; --brand-deep:#3f8e9b;
+    --ink:#eef6f7; --ink-dim:#9fb6ba;
+    --bg0:#0b1518; --bg1:#0f1d21; --bg2:#13282d;
+    --paper:#ffffff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg0); color:var(--ink);
+    font-family:"Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;
+    overflow:hidden;
+  }
+  #deck{position:fixed;inset:0;}
+  .slide{
+    position:absolute;inset:0;display:none;overflow:hidden;
+    background:radial-gradient(120% 120% at 78% 12%, var(--bg2) 0%, var(--bg1) 46%, var(--bg0) 100%);
+  }
+  .slide.active{display:flex;flex-direction:column;}
+
+  /* shared type bits */
+  .kicker{display:inline-block;font-size:clamp(11px,1.05vw,15px);letter-spacing:.26em;
+    text-transform:uppercase;color:var(--brand);font-weight:600;}
+  h1{font-size:clamp(34px,5.6vw,82px);line-height:1.03;font-weight:800;letter-spacing:-.01em;
+    text-shadow:0 2px 30px rgba(0,0,0,.5);}
+  h1 em{color:var(--brand);font-style:normal;}
+  .sub{font-size:clamp(15px,1.9vw,25px);color:var(--ink-dim);font-weight:400;max-width:38ch;}
+
+  /* ---- TYPE slide ---- */
+  .type{justify-content:flex-end;padding:0 7vw 11vh;}
+  .type .kicker{margin-bottom:18px;}
+  .type .sub{margin-top:22px;}
+  .type.center{justify-content:center;align-items:center;text-align:center;padding:0 8vw;}
+  .type.center .sub{margin-left:auto;margin-right:auto;}
+  .title-mark{width:min(44vw,540px);color:var(--ink);margin-bottom:5vh;}
+  .title-mark svg{width:100%;height:auto;display:block;}
+
+  /* optional real photo for a type slide (drop file → becomes full-bleed) */
+  .photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:.9;}
+  .photo[data-missing]{display:none;}
+  .photo ~ .scrim{display:none;}
+  .photo:not([data-missing]) ~ .scrim{display:block;position:absolute;inset:0;z-index:1;
+    background:linear-gradient(to top,rgba(6,12,14,.93) 0%,rgba(6,12,14,.45) 40%,rgba(6,12,14,0) 75%);}
+  .type .wrap{position:relative;z-index:2;}
+
+  /* ---- SHOT slide (real screenshot in a paper card) ---- */
+  .shot{padding:4.5vh 5vw 4vh;}
+  .head{flex:0 0 auto;margin-bottom:2.4vh;}
+  .head .kicker{margin-bottom:10px;}
+  .head h2{font-size:clamp(26px,3.4vw,50px);line-height:1.04;font-weight:800;letter-spacing:-.01em;}
+  .head h2 em{color:var(--brand);font-style:normal;}
+  .demo{display:inline-block;vertical-align:middle;margin-left:16px;font-size:.40em;font-weight:700;
+    letter-spacing:.14em;text-transform:uppercase;color:#0b1518;background:var(--brand);
+    padding:7px 14px;border-radius:999px;animation:pulse 2.4s ease-in-out infinite;white-space:nowrap;}
+  .stage{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:0;gap:2.4vw;}
+  figure.card{
+    background:var(--paper);border-radius:12px;overflow:hidden;
+    box-shadow:0 24px 70px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.06);
+    display:flex;flex-direction:column;max-height:100%;
+  }
+  figure.card img{display:block;max-width:100%;max-height:64vh;object-fit:contain;}
+  .stage.pair{flex-direction:column;gap:1.6vh;}
+  .stage.pair figure.card img{max-height:33vh;}
+  figcaption{font-size:clamp(12px,1.15vw,16px);color:#46606a;background:#f2f6f7;
+    padding:9px 16px;border-top:1px solid #e2eaec;text-align:center;}
+
+  /* caption strip beneath stage (teal, on dark) */
+  .note{flex:0 0 auto;margin-top:2.2vh;text-align:center;color:var(--ink-dim);
+    font-size:clamp(13px,1.4vw,19px);max-width:80ch;align-self:center;line-height:1.5;}
+  .note b{color:var(--brand);font-weight:600;}
+
+  /* ---- COLLAGE ---- */
+  .grid{flex:1 1 auto;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;
+    gap:2vh 2vw;min-height:0;}
+  .tile{background:var(--paper);border-radius:10px;overflow:hidden;position:relative;
+    box-shadow:0 16px 44px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.05);
+    display:flex;align-items:center;justify-content:center;}
+  .tile img{max-width:100%;max-height:100%;object-fit:contain;}
+  .tile span{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(to top,rgba(8,16,18,.92),rgba(8,16,18,0));
+    color:var(--ink);font-size:clamp(12px,1.2vw,16px);font-weight:600;padding:18px 14px 9px;}
+  .tile span small{color:var(--brand);font-weight:600;}
+
+  /* ---- chrome ---- */
+  #bar{position:fixed;left:0;bottom:0;height:4px;background:var(--brand);width:0;z-index:40;
+    transition:width .35s cubic-bezier(.4,0,.2,1);box-shadow:0 0 12px var(--brand);}
+  #count{position:fixed;right:20px;bottom:16px;z-index:40;font-size:12px;color:var(--ink-dim);
+    letter-spacing:.08em;font-variant-numeric:tabular-nums;}
+  .corner-mark{position:fixed;left:20px;bottom:12px;z-index:40;height:18px;color:var(--ink-dim);opacity:.5;}
+  .corner-mark svg{height:100%;width:auto;display:block;}
+  #hint{position:fixed;top:16px;right:20px;z-index:40;font-size:12px;color:#5d7479;opacity:0;transition:opacity .4s;}
+  body:hover #hint{opacity:.7;}
+  #hint kbd{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:5px;
+    padding:1px 7px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--ink);}
+
+  #notes{position:fixed;inset:auto 0 0 0;z-index:50;background:rgba(8,16,18,.97);
+    border-top:2px solid var(--brand);padding:20px 7vw 24px;transform:translateY(110%);
+    transition:transform .3s cubic-bezier(.4,0,.2,1);max-height:44vh;overflow:auto;}
+  #notes.open{transform:translateY(0);}
+  #notes h3{color:var(--brand);font-size:12px;letter-spacing:.2em;text-transform:uppercase;margin-bottom:9px;}
+  #notes .riff{font-size:clamp(15px,1.55vw,20px);line-height:1.55;color:var(--ink);max-width:82ch;}
+
+  .pulse{animation:pulse 2.4s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+</style>
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="lumen-mark" viewBox="0 0 2467 533" preserveAspectRatio="xMidYMid meet">
+    <g transform="translate(0,533) scale(0.1,-0.1)" fill="currentColor" stroke="none">
+      <path d="M100 2665 l0 -2535 1685 0 1685 0 0 465 0 465 -1153 2 -1152 3 -3 2068 -2 2067 -530 0 -530 0 0 -2535z"/>
+      <path d="M4003 3468 c4 -1900 1 -1803 63 -2086 178 -806 740 -1257 1672 -1342 174 -16 638 -8 780 14 982 150 1498 718 1572 1731 6 87 10 761 10 1778 l0 1637 -530 0 -529 0 -4 -1717 c-3 -1705 -3 -1719 -24 -1808 -90 -385 -278 -592 -623 -682 -130 -35 -418 -44 -570 -19 -400 67 -621 283 -713 696 -21 94 -21 107 -24 1813 l-3 1717 -541 0 -540 0 4 -1732z"/>
+      <path d="M9160 2665 l0 -2535 500 0 500 0 2 1838 c3 1585 5 1837 17 1837 11 0 21 -33 38 -115 76 -379 81 -395 725 -2155 l513 -1400 445 0 444 0 523 1425 c645 1758 628 1708 706 2085 64 307 62 371 65 -1677 l2 -1838 515 0 515 0 0 2535 0 2535 -707 -2 -706 -3 -574 -1585 c-550 -1521 -644 -1795 -695 -2032 -32 -150 -45 -147 -81 23 -52 244 -99 383 -665 1949 -310 861 -571 1584 -579 1608 l-15 42 -744 0 -744 0 0 -2535z"/>
+      <path d="M15730 4740 l0 -460 885 0 885 0 0 460 0 460 -885 0 -885 0 0 -460z"/>
+      <path d="M20320 2665 l0 -2535 498 2 497 3 3 1753 c1 998 6 1752 11 1752 5 0 25 -39 46 -87 104 -246 232 -464 1099 -1873 489 -795 904 -1469 922 -1498 l34 -52 562 2 563 3 3 2533 2 2532 -495 0 -495 0 -2 -1722 c-2 -1147 -6 -1722 -13 -1725 -6 -2 -30 43 -54 99 -102 240 -230 459 -1096 1875 l-900 1473 -592 0 -593 0 0 -2535z"/>
+      <path d="M15732 2668 l3 -463 1320 0 1320 0 3 463 2 462 -1325 0 -1325 0 2 -462z"/>
+      <path d="M15740 595 l0 -465 1758 2 1757 3 3 463 2 462 -1760 0 -1760 0 0 -465z"/>
+    </g>
+  </symbol>
+</svg>
+
+<div id="deck">
+
+  <!-- 1 · TITLE (type; optional real photo: assets/real/title.jpg) -->
+  <section class="slide type"
+    data-notes="Hi, I'm Conor. For the last while I've quietly turned a chat window into a one-man engineering department. This is the story of how that happened — told entirely with real things it actually built. And where I'm taking it next. Spoiler: a castle.">
+    <img class="photo" src="assets/real/title.jpg" alt="" onerror="this.dataset.missing='1'"><div class="scrim"></div>
+    <div class="wrap">
+      <div class="title-mark"><svg viewBox="0 0 2467 533"><use href="#lumen-mark"/></svg></div>
+      <span class="kicker">All-hands · 2026</span>
+      <h1>From tinkering to a <em>new way of working</em></h1>
+      <div class="sub">Conor Keena</div>
+    </div>
+  </section>
+
+  <!-- 2 · CURIOSITY -->
+  <section class="slide type"
+    data-notes="There was no plan, no business case. I just wanted to see if this thing would fall over if I asked it to do real structural engineering. So I poked it. It did not fall over. That was the whole beginning.">
+    <span class="kicker">How it started</span>
+    <h1>It started as a <em>dare to myself</em></h1>
+    <div class="sub">“I wonder if this thing can actually do real engineering.”</div>
+  </section>
+
+  <!-- 3 · LIVE-BUILD KICKOFF -->
+  <section class="slide type"
+    data-notes="Quick experiment before we go on. I'm giving it ONE instruction, right now, live, to build something from scratch — and then I'm not touching it again. It works away in the background while I talk. At the end we see what it made. No safety net.">
+    <span class="kicker pulse">Building live · don't look away</span>
+    <h1>I just gave it <em>one</em> instruction</h1>
+    <div class="sub">No edits. No peeking. We find out together at the end.</div>
+  </section>
+
+  <!-- 4 · TURNING POINT — real calc cover -->
+  <section class="slide shot"
+    data-notes="The moment it stopped being a toy. I asked for a seismic retaining-wall design and it handed me THIS — a properly formatted, code-referenced calc to the NZ Geotechnical Society guidance, Lumen branding and all. Hours of work, generated. That's when I sat up. [Real generated worksheet, page 1.]">
+    <div class="head"><span class="kicker">The turn</span><h2>…and then it did <em>something real</em></h2></div>
+    <div class="stage"><figure class="card"><img src="assets/real/calc_crib_p1.png" alt="generated calc cover">
+      <figcaption>Seismic crib-wall design to NZGS/MBIE Module 6 — generated, not typed</figcaption></figure></div>
+  </section>
+
+  <!-- 5 · HERO 1 — Mathcad equations -->
+  <section class="slide shot"
+    data-notes="Hero one. I describe the calc in plain English; out comes a finished Mathcad worksheet — every equation, every code reference, the Lumen house style, identical every single time. The thing engineers quietly fight over — consistent deliverables — just happens by default. [Same calc, the guts: Mononobe-Okabe earth-pressure coefficients.]">
+    <div class="head"><span class="kicker">Mathcad, automated</span><h2>Describe a calc. Get a <em>finished calc.</em></h2></div>
+    <div class="stage"><figure class="card"><img src="assets/real/calc_crib_p3.png" alt="generated calc equations">
+      <figcaption>Every equation and reference laid out from a plain-English brief</figcaption></figure></div>
+  </section>
+
+  <!-- 6 · SITE INSPECTION APP — first team tool (early headline) -->
+  <section class="slide shot"
+    data-notes="This was the first thing that left my desk and got used by the whole team. A site-inspection app for construction monitoring — on your phone, in the field: snap photos as evidence, dictate your notes and it tidies them up, mark each item pass / fail / conditional, and it spits out the PDF report before you're back in the car. Lives on our portal, works offline. This is the moment it stopped being my hobby and started being useful to other people. [The real app.]">
+    <div class="head"><span class="kicker">An early win · out in the field</span><h2>The first one the <em>team</em> actually used</h2></div>
+    <div class="stage"><figure class="card"><img src="assets/real/siteapp.png" alt="Lumen site inspection app">
+      <figcaption>Construction monitoring on your phone — photos, voice notes, pass/fail, instant PDF report</figcaption></figure></div>
+  </section>
+
+  <!-- 7 · LOADS & MODEL BUILDER — LIVE DEMO -->
+  <section class="slide shot"
+    data-notes="LIVE DEMO — let's actually run it. [Switch to the real app on the projector.] Pick the Gable card. Drop in the CheckWind file. Hit Generate — and out come TWO files: the full wind/snow/earthquake calc to AS/NZS 1170, and a SpaceGass portal-frame model. The trick: the loads in the model and the loads in the calc can never disagree, because they come from the same source. Consistency by construction. [If the demo wobbles, this screenshot is your safety net — keep talking and move on.]">
+    <div class="head"><span class="kicker">Loads &amp; Model Builder</span><h2>Pick a building. Get the <em>loads.</em> <span class="demo">▶ live demo</span></h2></div>
+    <div class="stage"><figure class="card"><img src="assets/real/app_splash.png" alt="Loads and Model Builder app">
+      <figcaption>One upload → AS/NZS 1170 wind + snow + earthquake calc, and the SpaceGass portal-frame model</figcaption></figure></div>
+  </section>
+
+  <!-- 7 · HERO 3 — build it AND solve it (pair) -->
+  <section class="slide shot"
+    data-notes="Hero three. It doesn't just draw the frame — it solves it. I taught Python to do what SpaceGass does, then checked it: across five and a half thousand values it matched SpaceGass to machine precision. Then, showing off, it generated an entire Costco's worth of portal frames in one model. The bottom plot is every one of those frames' bending moments. [Top: a generated frame. Bottom: solved moments.]">
+    <div class="head"><span class="kicker">Build it AND solve it</span><h2>Ten frames. <em>One script.</em></h2></div>
+    <div class="stage pair">
+      <figure class="card"><img src="assets/real/portal.png" alt="generated portal frame"></figure>
+      <figure class="card"><img src="assets/real/bmd.png" alt="bending moment diagram"></figure>
+    </div>
+    <div class="note">Solved in pure Python — matched <b>SpaceGass to machine precision</b> across 5,700 values.</div>
+  </section>
+
+  <!-- 8 · HERO 3b — pool -->
+  <section class="slide shot"
+    data-notes="Quick one, to show it's not just frames. I fed it a 3D CAD model of a stainless-steel lap pool and it built the entire finite-element model — 757 plates, every stiffener — automatically. Different problem, same idea. [Real model, two views.]">
+    <div class="head"><span class="kicker">Also this</span><h2>A stainless pool. <em>757 plates.</em></h2></div>
+    <div class="stage"><figure class="card"><img src="assets/real/pool.png" alt="pool finite element model">
+      <figcaption>From a 3D CAD model to a full finite-element mesh — automatically</figcaption></figure></div>
+  </section>
+
+  <!-- 9 · HERO 4 — it got weird (collage) -->
+  <section class="slide shot"
+    data-notes="And then, honestly, it got a bit weird. I traced the entire NZ seismic hazard map contour by contour — 79% of towns within two-hundredths of the official table. A Lumen branding kit — which is literally what these slides are made of. A podcast finder. And a Worms game. At this point it's less a tool and more a hobby with a problem. [All four are real, all built in this space.]">
+    <div class="head"><span class="kicker">The stragglers</span><h2>…and then it got <em>a bit weird</em></h2></div>
+    <div class="grid">
+      <div class="tile"><img src="assets/real/zfactor_trace_si.png" alt=""><span>Traced NZ's seismic hazard map <small>· 79% of towns within ±0.02</small></span></div>
+      <div class="tile"><img src="assets/real/worms.png" alt=""><span>Wriggly Warfare <small>· a Worms game</small></span></div>
+      <div class="tile"><img src="assets/real/locast_report.png" alt=""><span>A podcast finder <small>· personal project</small></span></div>
+      <div class="tile"><img src="assets/real/branding.png" alt=""><span>The Lumen UI kit <small>· these slides run on it</small></span></div>
+    </div>
+  </section>
+
+  <!-- 10 · THE PATTERN -->
+  <section class="slide type"
+    data-notes="Here's the thing I didn't expect. It's not 'press button, get answer.' It's a conversation. I describe, it drafts, I steer, it checks its own work against the codes — round we go. The engineer never leaves the chair. The judgement stays ours; the typing doesn't.">
+    <span class="kicker">What I didn't expect</span>
+    <h1>The engineer <em>stays in the chair</em></h1>
+    <div class="sub">I describe, it drafts, I steer, it checks its own work.</div>
+  </section>
+
+  <!-- 11 · METHOD -->
+  <section class="slide type"
+    data-notes="If you take one thing away: it's not magic, it's a loop. Describe, draft, steer, verify — repeat. The verify step is the one that earns trust. Everything I showed you was checked — against the NZ standards, against SpaceGass, against hand calcs. That's what makes it safe on real jobs.">
+    <span class="kicker">The method</span>
+    <h1>It's not magic. It's a <em>conversation.</em></h1>
+    <div class="sub">Describe → draft → steer → verify. The verify bit is what makes it safe for real work.</div>
+  </section>
+
+  <!-- 12 · INVITATION -->
+  <section class="slide type center"
+    data-notes="And the real point: you can do this too. You don't need to be a programmer. If you can explain what you want to a colleague, you've got the only skill that matters. Pick one annoying, repetitive task you hate — start there. Come find me, I'll get you going.">
+    <span class="kicker">The invitation</span>
+    <h1>You can <em>do this too</em></h1>
+    <div class="sub">No coding required to start. Just one task you're sick of.</div>
+  </section>
+
+  <!-- 13 · THE REVEAL -->
+  <section class="slide type"
+    data-notes="Remember the thing I kicked off at the start? Let's see what it built while I was talking. [Switch to the generated game and play it live. If it's brilliant, great. If it's gloriously broken — even better story.]">
+    <span class="kicker pulse">Roll the tape</span>
+    <h1>Remember that thing <em>from the start?</em></h1>
+    <div class="sub">Built in the background while I talked. Let's play it.</div>
+  </section>
+
+  <!-- 14 · ADDENDUM -->
+  <section class="slide type center"
+    data-notes="One more thing — an addendum. Because the tools matter most for what they make possible next.">
+    <span class="kicker">An addendum</span>
+    <h1>Oh — <em>one more thing</em></h1>
+  </section>
+
+  <!-- 15 · CARCASSONNE (type; optional real photo: assets/real/carcassonne.jpg) -->
+  <section class="slide type"
+    data-notes="In a few weeks I'm relocating to the south of France for a year. Carcassonne — a genuine medieval walled fortress. I'm still working for Lumen, still on the same projects. I'm just doing it from inside a castle now, about eighteen thousand kilometres away.">
+    <img class="photo" src="assets/real/carcassonne.jpg" alt="" onerror="this.dataset.missing='1'"><div class="scrim"></div>
+    <div class="wrap">
+      <span class="kicker">Carcassonne, France</span>
+      <h1>I'm moving into a <em>medieval fortress</em></h1>
+      <div class="sub">For a year. Still Lumen — just ~18,000 km away.</div>
+    </div>
+  </section>
+
+  <!-- 16 · REMOTE -->
+  <section class="slide type"
+    data-notes="And that's really the whole point of building these tools — the work travels. I'll be just as reachable on chat as I am now, and we've basically just proved the office can be anywhere. Same work. Better backdrop.">
+    <span class="kicker">Working from the ramparts</span>
+    <h1>Same work. <em>Better backdrop.</em></h1>
+    <div class="sub">The whole point of the tools: the work travels.</div>
+  </section>
+
+  <!-- 17 · THANKS -->
+  <section class="slide type center"
+    data-notes="That's me. Thank you. Come grab me if you want to build something useful — or something gloriously unnecessary. Questions?">
+    <div class="title-mark" style="width:min(32vw,400px);margin:0 auto 4vh;"><svg viewBox="0 0 2467 533"><use href="#lumen-mark"/></svg></div>
+    <h1>Merci. <em>Questions?</em></h1>
+    <div class="sub">Let's build something gloriously unnecessary together.</div>
+  </section>
+
+</div>
+
+<div id="bar"></div>
+<div id="count">1 / 18</div>
+<a class="corner-mark" aria-hidden="true"><svg viewBox="0 0 2467 533"><use href="#lumen-mark"/></svg></a>
+<div id="hint"><kbd>→</kbd> next &nbsp; <kbd>←</kbd> back &nbsp; <kbd>S</kbd> notes &nbsp; <kbd>F</kbd> full</div>
+
+<div id="notes"><h3>Speaker notes</h3><div class="riff"></div></div>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const bar=document.getElementById('bar'), count=document.getElementById('count');
+  const notes=document.getElementById('notes'), riff=notes.querySelector('.riff');
+  let i=0;
+  function render(){
+    slides.forEach((s,n)=>s.classList.toggle('active',n===i));
+    bar.style.width=((i+1)/slides.length*100)+'%';
+    count.textContent=(i+1)+' / '+slides.length;
+    riff.textContent=slides[i].dataset.notes||'';
+  }
+  function go(n){ i=Math.max(0,Math.min(slides.length-1,n)); render();
+    try{ history.replaceState(null,'','#'+(i+1)); }catch(e){} }
+  const start=parseInt((location.hash||'').slice(1),10);
+  if(start>=1 && start<=slides.length) i=start-1;
+  document.addEventListener('keydown',e=>{
+    switch(e.key){
+      case 'ArrowRight': case 'PageDown': case ' ': go(i+1); e.preventDefault(); break;
+      case 'ArrowLeft': case 'PageUp': go(i-1); e.preventDefault(); break;
+      case 'Home': go(0); break;
+      case 'End': go(slides.length-1); break;
+      case 's': case 'S': notes.classList.toggle('open'); break;
+      case 'f': case 'F':
+        if(!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen(); break;
+    }
+  });
+  document.getElementById('deck').addEventListener('click',e=>{
+    const x=e.clientX/window.innerWidth; if(x>0.3) go(i+1); else go(i-1);
+  });
+  render();
+})();
+</script>
+</body>
+</html>

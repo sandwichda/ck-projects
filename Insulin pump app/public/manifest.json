@@ -1,0 +1,20 @@
+{
+  "name": "Infusion Tracker",
+  "short_name": "Infusion",
+  "description": "Track your insulin pump infusion sites on a 3D body model.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1a1a2e",
+  "theme_color": "#4ecca3",
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

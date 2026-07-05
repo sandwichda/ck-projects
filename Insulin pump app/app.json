@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Infusion Tracker",
+    "slug": "insulin-pump-tracker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/torso_right.jpg",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#1a1a2e"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.lumennz.infusiontracker"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/torso_right.jpg",
+        "backgroundColor": "#1a1a2e"
+      },
+      "package": "com.lumennz.infusiontracker"
+    },
+    "web": {
+      "name": "Infusion Tracker",
+      "shortName": "Infusion",
+      "display": "standalone",
+      "orientation": "portrait",
+      "backgroundColor": "#1a1a2e",
+      "themeColor": "#4ecca3",
+      "description": "Track your insulin pump infusion sites on a 3D body model.",
+      "lang": "en",
+      "scope": "/",
+      "startUrl": "/"
+    },
+    "sdkVersion": "55.0.0"
+  }
+}

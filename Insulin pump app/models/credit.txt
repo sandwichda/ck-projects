@@ -1,0 +1,9 @@
+Currently in use (dynamic morph-target models, swapped in 2026-05-16):
+
+"UE5_ Metahuman_ Male_ Blends" (https://skfb.ly/3ff1edef26404ade9a7586738a792bda) by POLYTRICITY is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+"UE5_ Metahuman_ Female_ Blends" (https://skfb.ly/7c90f6f16b934c76a3557687e83d0992) by POLYTRICITY is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+Earlier static models (kept in models/ for reference):
+
+"Standard-female-figure" (https://skfb.ly/6ZzUq) by frog is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+"Standard-male-figure-fbx" (https://skfb.ly/6YrFv) by LouisLysanderOmar is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).

@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+/* Cottage-core palette: warm linen creams, sage greens, terracotta clay,
+   pressed-flower accents. Display serif for headings, friendly sans for body. */
+@theme {
+  --color-cream-50: #fdfaf2;
+  --color-cream-100: #f8f1e1;
+  --color-cream-200: #f0e4cb;
+  --color-cream-300: #e3d2af;
+  --color-cream-400: #d2bb8d;
+
+  --color-sage-100: #e6ecdd;
+  --color-sage-200: #cdd9bd;
+  --color-sage-400: #94aa80;
+  --color-sage-600: #66805a;
+  --color-sage-700: #506548;
+  --color-sage-800: #3e4f38;
+
+  --color-clay-100: #f6e3da;
+  --color-clay-400: #cd8b6e;
+  --color-clay-600: #ab5f3f;
+  --color-clay-700: #8d4c31;
+
+  --color-bark-400: #9c8a74;
+  --color-bark-600: #6e5d4b;
+  --color-bark-800: #463a2d;
+
+  --color-butter-200: #f6e5b0;
+  --color-butter-400: #e8c96a;
+
+  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-body: "Karla", "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  font-family: var(--font-body);
+  background-color: var(--color-cream-100);
+  /* faint dappled-light texture so the linen doesn't read flat */
+  background-image:
+    radial-gradient(ellipse 800px 500px at 15% -5%, #fffdf6cc, transparent),
+    radial-gradient(ellipse 700px 450px at 110% 15%, #ece0c455, transparent),
+    radial-gradient(ellipse 900px 600px at 50% 115%, #dde4d266, transparent);
+  background-attachment: fixed;
+  color: var(--color-bark-800);
+}
+
+audio {
+  accent-color: var(--color-sage-600);
+}

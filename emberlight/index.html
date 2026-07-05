@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#1a1226" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Emberlight</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #1a1226;
+        /* Kill mobile tap highlights / text selection / pull-to-refresh. */
+        -webkit-tap-highlight-color: transparent;
+        -webkit-user-select: none;
+        user-select: none;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
+      #game {
+        width: 100%;
+        height: 100%;
+      }
+      /* Rotate prompt for portrait phones. */
+      #rotate {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        color: #e8d9b5;
+        background: #1a1226;
+        font-family: system-ui, sans-serif;
+        text-align: center;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 1rem;
+      }
+      #rotate .glyph {
+        font-size: 3rem;
+        animation: rot 2s ease-in-out infinite;
+      }
+      @keyframes rot {
+        0%, 40% { transform: rotate(0deg); }
+        60%, 100% { transform: rotate(90deg); }
+      }
+      @media (orientation: portrait) {
+        #rotate { display: flex; }
+        #game { visibility: hidden; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="rotate">
+      <div class="glyph">📱</div>
+      <div>Rotate your device to landscape</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

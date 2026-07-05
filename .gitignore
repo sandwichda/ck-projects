@@ -1,0 +1,16 @@
+# build/dependency output
+node_modules/
+dist/
+.expo/
+__pycache__/
+*.pyc
+
+# OS/editor noise
+Thumbs.db
+.DS_Store
+~$*
+*.log
+*.tmp
+
+# worms_game is its own git repo — remove its .git folder if you want it in here
+worms_game/
