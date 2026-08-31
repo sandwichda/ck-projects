@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RTCA Live — Carcassonne buses</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --stone:#E9E6DC;
+    --paper:#FBFAF6;
+    --ink:#141A17;
+    --muted:#5E6862;
+    --pine:#1F4238;
+    --pine-soft:#2E5A4C;
+    --signal:#C4442A;
+    --amber:#B8801B;
+    --go:#2E7A52;
+    --line:#D6D2C5;
+    --bone:#F4F2E9;
+    font-synthesis-weight:none;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--stone);
+    color:var(--ink);
+    font-family:"Archivo",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    font-size:15px;
+    line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+    font-variant-numeric:tabular-nums;
+  }
+  .app{display:flex;flex-direction:column;height:100dvh;max-width:720px;margin:0 auto;background:var(--stone);}
+
+  header{
+    background:var(--pine);color:var(--bone);
+    padding:.7rem 1rem .6rem;
+    display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap;
+  }
+  header h1{margin:0;font-size:1.15rem;font-weight:700;letter-spacing:-.01em;}
+  header .sub{font-size:.78rem;color:#A9C3B7;margin-left:auto;}
+
+  .status{
+    background:var(--pine-soft);color:var(--bone);
+    display:flex;align-items:center;gap:.5rem;
+    padding:.45rem 1rem;font-size:.82rem;
+  }
+  .dot{width:.55rem;height:.55rem;border-radius:50%;background:#8FD6A8;flex:none;}
+  .dot.stale{background:var(--amber);}
+  .dot.down{background:#F09A88;}
+  .status .spacer{margin-left:auto;}
+  .status button{
+    background:transparent;border:1px solid rgba(244,242,233,.4);color:var(--bone);
+    border-radius:999px;padding:.15rem .7rem;font:inherit;font-size:.78rem;cursor:pointer;
+  }
+  .status button:hover{background:rgba(244,242,233,.12);}
+
+  #map{flex:0 0 44%;min-height:190px;background:#D8D6CC;}
+  .leaflet-container{font-family:inherit;}
+
+  nav.tabs{display:flex;background:var(--paper);border-bottom:1px solid var(--line);}
+  nav.tabs button{
+    flex:1;background:none;border:none;border-bottom:3px solid transparent;
+    padding:.7rem .4rem;font:inherit;font-weight:500;color:var(--muted);cursor:pointer;
+  }
+  nav.tabs button[aria-selected="true"]{color:var(--pine);border-bottom-color:var(--pine);font-weight:600;}
+  nav.tabs .count{font-size:.75rem;color:var(--muted);font-weight:400;}
+
+  main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:2rem;}
+  section[hidden]{display:none;}
+
+  .row{
+    display:flex;gap:.75rem;align-items:flex-start;
+    padding:.7rem 1rem;border-bottom:1px solid var(--line);background:var(--paper);
+    width:100%;text-align:left;font:inherit;color:inherit;border-left:none;border-right:none;border-top:none;
+  }
+  button.row{cursor:pointer;}
+  button.row:hover{background:#fff;}
+  .badge{
+    flex:none;min-width:2.4rem;height:2.4rem;border-radius:.45rem;
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:.95rem;color:#fff;background:var(--pine);
+    padding:0 .35rem;box-shadow:inset 0 0 0 1px rgba(20,26,23,.18);
+  }
+  .row .body{flex:1;min-width:0;}
+  .row .head{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .row .meta{font-size:.8rem;color:var(--muted);}
+  .row .right{flex:none;text-align:right;}
+  .when{font-size:1.15rem;font-weight:700;}
+  .when small{font-size:.7rem;font-weight:500;color:var(--muted);display:block;}
+  .late{color:var(--signal);}
+  .early{color:var(--pine-soft);}
+  .ontime{color:var(--go);}
+
+  .pad{padding:1rem;}
+  .empty{padding:2rem 1.4rem;color:var(--muted);}
+  .empty strong{display:block;color:var(--ink);font-size:1rem;margin-bottom:.35rem;}
+  .empty code{background:#DDD9CC;padding:.05rem .3rem;border-radius:.2rem;font-size:.85em;}
+
+  label.field{display:block;padding:.8rem 1rem;background:var(--paper);border-bottom:1px solid var(--line);}
+  label.field span{display:block;font-size:.8rem;color:var(--muted);margin-bottom:.25rem;}
+  input[type=text],input[type=search],select{
+    width:100%;font:inherit;padding:.5rem .6rem;border:1px solid var(--line);
+    border-radius:.35rem;background:#fff;color:var(--ink);
+  }
+  input[type=file]{font:inherit;font-size:.85rem;}
+
+  .btn{
+    display:inline-block;background:var(--pine);color:var(--bone);border:none;
+    border-radius:.35rem;padding:.55rem 1rem;font:inherit;font-weight:600;cursor:pointer;
+  }
+  .btn.ghost{background:transparent;color:var(--pine);border:1px solid var(--pine);}
+  .btn[disabled]{opacity:.5;cursor:default;}
+
+  .alert{padding:.85rem 1rem;border-bottom:1px solid var(--line);background:var(--paper);border-left:4px solid var(--amber);}
+  .alert h3{margin:0 0 .2rem;font-size:.95rem;}
+  .alert p{margin:0;font-size:.87rem;color:var(--muted);}
+
+  details.help{background:var(--paper);border-bottom:1px solid var(--line);}
+  details.help summary{padding:.8rem 1rem;cursor:pointer;font-weight:600;}
+  details.help .inner{padding:0 1rem 1rem;font-size:.88rem;color:var(--muted);}
+  details.help pre{background:#DFDBCE;padding:.6rem;border-radius:.3rem;overflow-x:auto;font-size:.78rem;color:var(--ink);}
+  a{color:var(--pine);}
+
+  .veh-marker{display:flex;align-items:center;justify-content:center;}
+  .veh-marker .pin{
+    width:26px;height:26px;border-radius:50% 50% 50% 12%;transform:rotate(45deg);
+    border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .veh-marker .pin b{transform:rotate(-45deg);color:#fff;font-size:10px;font-weight:700;line-height:1;}
+  .stop-dot{width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--pine);}
+  .veh-marker.dim{opacity:.35;}
+  .veh-marker.sel .pin{width:34px;height:34px;border-width:3px;box-shadow:0 0 0 4px rgba(255,255,255,.55),0 2px 6px rgba(0,0,0,.4);}
+  .veh-marker.sel .pin b{font-size:12px;}
+
+  .selbar{
+    display:flex;align-items:center;gap:.6rem;
+    padding:.55rem 1rem;background:var(--bone);border-bottom:1px solid var(--line);
+    font-size:.85rem;position:sticky;top:0;z-index:5;
+  }
+  .selbar .swatch{width:.85rem;height:.85rem;border-radius:.2rem;flex:none;}
+  .selbar .what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .selbar button{
+    flex:none;background:none;border:1px solid var(--line);border-radius:999px;
+    padding:.15rem .7rem;font:inherit;font-size:.8rem;color:var(--pine);cursor:pointer;
+  }
+  button.row.selected{background:#fff;box-shadow:inset 4px 0 0 var(--pine);}
+  .route-stop-label{font-size:.78rem;}
+  @media (prefers-reduced-motion:no-preference){
+    .leaflet-marker-icon{transition:transform .6s linear;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>RTCA Live</h1>
+    <span class="sub">Carcassonne Agglo</span>
+  </header>
+
+  <div class="status">
+    <span class="dot" id="dot"></span>
+    <span id="statusText">Starting…</span>
+    <span class="spacer"></span>
+    <button id="refreshBtn" type="button">Refresh</button>
+  </div>
+
+  <div id="map"></div>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="buses">Buses <span class="count" id="cBuses"></span></button>
+    <button role="tab" aria-selected="false" data-tab="stop">My stop</button>
+    <button role="tab" aria-selected="false" data-tab="alerts">Notices <span class="count" id="cAlerts"></span></button>
+    <button role="tab" aria-selected="false" data-tab="setup">Setup</button>
+  </nav>
+
+  <main>
+    <section id="tab-buses"></section>
+
+    <section id="tab-stop" hidden>
+      <label class="field">
+        <span>Stop</span>
+        <input type="search" id="stopSearch" placeholder="Search a stop name" autocomplete="off">
+      </label>
+      <div id="stopResults"></div>
+      <div id="departures"></div>
+    </section>
+
+    <section id="tab-alerts" hidden></section>
+
+    <section id="tab-setup" hidden>
+      <label class="field">
+        <span>Timetable (GTFS static)</span>
+        <div id="gtfsState" style="font-size:.85rem;color:var(--muted);margin-bottom:.5rem;"></div>
+        <button class="btn" id="loadGtfs" type="button">Download timetable</button>
+        <div style="margin-top:.6rem;font-size:.85rem;color:var(--muted)">
+          Or pick a <code>gtfs.zip</code> you downloaded yourself:
+        </div>
+        <input type="file" id="gtfsFile" accept=".zip" style="margin-top:.4rem">
+      </label>
+
+      <label class="field">
+        <span>Proxy prefix (only if the browser blocks the feed)</span>
+        <input type="text" id="proxyInput" placeholder="e.g. http://localhost:8080/">
+      </label>
+
+      <div class="pad">
+        <button class="btn ghost" id="saveProxy" type="button">Apply and reload feed</button>
+      </div>
+
+      <details class="help">
+        <summary>If nothing loads</summary>
+        <div class="inner">
+          <p>The RTCA feeds allow cross-origin requests, so this page reads them directly and no proxy is
+          normally needed. If the status bar says the request failed, the feed itself is most likely down —
+          wait and hit Retry.</p>
+          <p>Opening this file straight off your disk (a <code>file://</code> address) is the one case that
+          can be blocked. Serve it over http instead — <code>python -m http.server</code> in this folder —
+          or use the proxy prefix above.</p>
+        </div>
+      </details>
+
+      <details class="help">
+        <summary>Where the data comes from</summary>
+        <div class="inner">
+          <p>Vehicle positions, trip updates and service notices are the RTCA GTFS‑RT feeds published by
+          Carcassonne Agglo on transport.data.gouv.fr, under Licence Ouverte 2.0. The timetable is the
+          matching GTFS zip from the same dataset.</p>
+          <p>Positions come straight from the buses, so a bus that is off‑route, parked, or missing from the
+          map is telling you something real about the vehicle, not about this app.</p>
+        </div>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+/* ------------------------------------------------------------------
+   Feeds
+------------------------------------------------------------------ */
+const FEEDS = {
+  vehicles: "https://proxy.transport.data.gouv.fr/resource/rtca-carcassonne-gtfs-rt-vehicle-position",
+  trips:    "https://proxy.transport.data.gouv.fr/resource/rtca-carcassonne-gtfs-rt-trip-update",
+  alerts:   "https://proxy.transport.data.gouv.fr/resource/rtca-carcassonne-gtfs-rt-service-alert"
+};
+const GTFS_ZIP = "https://www.data.gouv.fr/api/1/datasets/r/941123b0-004e-4f48-81e7-8c62fb4f07aa";
+const REFRESH_MS = 20000;
+
+let proxy = "";
+try { proxy = localStorage.getItem("rtca-proxy") || ""; } catch (e) { proxy = ""; }
+const withProxy = u => proxy ? proxy + u : u;
+
+/* ------------------------------------------------------------------
+   Minimal protobuf reader (GTFS-realtime wire format only)
+------------------------------------------------------------------ */
+function varint(buf, i){
+  let result = 0n, shift = 0n, b;
+  do { b = buf[i++]; result |= BigInt(b & 0x7f) << shift; shift += 7n; } while (b & 0x80);
+  return [result, i];
+}
+function parseFields(buf, start, end){
+  const f = {};
+  let i = start;
+  while (i < end){
+    let key; [key, i] = varint(buf, i);
+    const num = Number(key >> 3n), wt = Number(key & 7n);
+    let v;
+    if (wt === 0){ [v, i] = varint(buf, i); }
+    else if (wt === 1){ v = {s:i, e:i+8}; i += 8; }
+    else if (wt === 2){ let l; [l, i] = varint(buf, i); const n = Number(l); v = {s:i, e:i+n}; i += n; }
+    else if (wt === 5){ v = {s:i, e:i+4}; i += 4; }
+    else { throw new Error("unsupported wire type " + wt); }
+    (f[num] = f[num] || []).push(v);
+  }
+  return f;
+}
+const dec = new TextDecoder();
+const sub = (f, n) => (f[n] && f[n][0]) || null;
+function msg(buf, f, n){ const r = sub(f, n); return r ? parseFields(buf, r.s, r.e) : null; }
+function msgs(buf, f, n){ return (f[n] || []).map(r => parseFields(buf, r.s, r.e)); }
+function str(buf, f, n){ const r = sub(f, n); return r ? dec.decode(buf.subarray(r.s, r.e)) : null; }
+function uint(f, n){ const r = sub(f, n); return (r === null || typeof r === "object") ? null : Number(r); }
+function sint(f, n){ const r = sub(f, n); return (r === null || typeof r === "object") ? null : Number(BigInt.asIntN(64, r)); }
+function flt(buf, f, n){
+  const r = sub(f, n);
+  if (!r || typeof r !== "object") return null;
+  return new DataView(buf.buffer, buf.byteOffset + r.s, 4).getFloat32(0, true);
+}
+
+function parseFeed(bytes){
+  const buf = new Uint8Array(bytes);
+  const root = parseFields(buf, 0, buf.length);
+  const header = msg(buf, root, 1);
+  const out = { timestamp: header ? uint(header, 3) : null, vehicles: [], trips: [], alerts: [] };
+
+  for (const ent of msgs(buf, root, 2)){
+    const id = str(buf, ent, 1);
+
+    const v = msg(buf, ent, 4);
+    if (v){
+      const trip = msg(buf, v, 1), pos = msg(buf, v, 2), veh = msg(buf, v, 8);
+      out.vehicles.push({
+        id,
+        tripId:   trip ? str(buf, trip, 1) : null,
+        routeId:  trip ? str(buf, trip, 5) : null,
+        startTime:trip ? str(buf, trip, 2) : null,
+        lat:      pos ? flt(buf, pos, 1) : null,
+        lon:      pos ? flt(buf, pos, 2) : null,
+        bearing:  pos ? flt(buf, pos, 3) : null,
+        speed:    pos ? flt(buf, pos, 5) : null,
+        stopId:   str(buf, v, 7),
+        seq:      uint(v, 3),
+        status:   uint(v, 4),
+        ts:       uint(v, 5),
+        label:    veh ? (str(buf, veh, 2) || str(buf, veh, 1)) : null
+      });
+    }
+
+    const tu = msg(buf, ent, 3);
+    if (tu){
+      const trip = msg(buf, tu, 1);
+      const stus = msgs(buf, tu, 2).map(s => {
+        const arr = msg(buf, s, 2), dep = msg(buf, s, 3);
+        return {
+          seq: uint(s, 1),
+          stopId: str(buf, s, 4),
+          rel: uint(s, 5),
+          arrTime: arr ? sint(arr, 2) : null,
+          arrDelay: arr ? sint(arr, 1) : null,
+          depTime: dep ? sint(dep, 2) : null,
+          depDelay: dep ? sint(dep, 1) : null
+        };
+      });
+      out.trips.push({
+        id,
+        tripId: trip ? str(buf, trip, 1) : null,
+        routeId: trip ? str(buf, trip, 5) : null,
+        startDate: trip ? str(buf, trip, 3) : null,
+        delay: sint(tu, 5),
+        stops: stus
+      });
+    }
+
+    const al = msg(buf, ent, 5);
+    if (al){
+      const tx = t => {
+        const m = msg(buf, al, t);
+        if (!m) return null;
+        const tr = msgs(buf, m, 1);
+        if (!tr.length) return null;
+        const fr = tr.find(x => (str(buf, x, 2) || "").startsWith("fr"));
+        return str(buf, fr || tr[0], 1);
+      };
+      const ents = msgs(buf, al, 5).map(e => ({
+        routeId: str(buf, e, 3), stopId: str(buf, e, 5)
+      }));
+      out.alerts.push({ id, header: tx(10), body: tx(11), effect: uint(al, 7), entities: ents });
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------
+   State
+------------------------------------------------------------------ */
+const state = {
+  vehicles: [], trips: [], alerts: [],
+  feedTs: null, lastOk: null, lastError: null,
+  gtfs: null, stopId: null, stopName: null,
+  selected: null, trails: new Map()
+};
+
+/* ------------------------------------------------------------------
+   Fetching
+------------------------------------------------------------------ */
+async function getFeed(url){
+  const res = await fetch(withProxy(url) + (withProxy(url).includes("?") ? "&" : "?") + "_=" + Date.now(),
+                          { cache: "no-store" });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parseFeed(await res.arrayBuffer());
+}
+
+let inFlight = false;
+async function refresh(){
+  if (inFlight) return;
+  inFlight = true;
+  try {
+    const [v, t] = await Promise.all([getFeed(FEEDS.vehicles), getFeed(FEEDS.trips)]);
+    state.vehicles = v.vehicles;
+    state.trips = t.trips;
+    state.feedTs = v.timestamp || t.timestamp;
+    state.lastOk = Date.now();
+    state.lastError = null;
+    getFeed(FEEDS.alerts).then(a => { state.alerts = a.alerts; renderAlerts(); }).catch(() => {});
+  } catch (err) {
+    state.lastError = err.message && /Failed to fetch|NetworkError|Load failed/i.test(err.message)
+      ? "blocked" : (err.message || "failed");
+  } finally {
+    inFlight = false;
+    renderAll();
+  }
+}
+
+/* ------------------------------------------------------------------
+   Map
+------------------------------------------------------------------ */
+const map = L.map("map", { zoomControl: false }).setView([43.2130, 2.3491], 13);
+L.control.zoom({ position: "bottomright" }).addTo(map);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: "© OpenStreetMap"
+}).addTo(map);
+
+const markers = new Map();
+const routeLayer = L.layerGroup().addTo(map);
+let stopMarker = null;
+let fitted = false;
+
+const PALETTE = ["#1F4238","#C4442A","#2F6690","#8A5A2B","#6B4E8C","#2E7A52","#A6392E","#3C6E71","#9A6A1E","#4A5568"];
+
+/* RTCA's own line colours, read off the network map on rtca.carcassonne-agglo.fr.
+   Eyeballed from the printed key, so a shade may be a touch off — edit here to fix. */
+const LINE_COLORS = {
+  "1":"#E30613", "2":"#2B90E8", "3":"#76B843", "4":"#EDE90C", "5":"#F59B15",
+  "6":"#A8D8E8", "7":"#F9C0CE", "8":"#113F1C",
+  "HAS":"#EE7BA8", "B":"#8CB63C", "C":"#5C2314", "D":"#E30613", "E":"#F5EE18",
+  "F":"#F6DCEC", "G":"#56C05A", "H":"#4A0B6B", "I":"#9A4A9E", "J":"#E39A16",
+  "K":"#F58A4B", "L":"#8A807E", "M":"#14E8C8",
+  "SC1":"#8CB63C", "SC2":"#8CB63C", "SC3":"#8CB63C",
+  "SC4":"#5B0F7A", "SC5":"#5B0F7A", "SC6":"#5C2314",
+  "SC7":"#8C3FA0", "SC8":"#8C3FA0", "SC9":"#8C3FA0"
+};
+function lineKey(routeId){
+  const g = state.gtfs && state.gtfs.routes[routeId];
+  const raw = (g && g.short) || routeId || "";
+  return raw.toUpperCase().replace(/^LIGNE\s*/, "").replace(/[^A-Z0-9]/g, "").replace(/^0+(?=\d)/, "");
+}
+/* Half the network is pale yellow, pink or ice blue, so the label has to follow the fill. */
+function textOn(hex){
+  const h = hex.replace("#", "");
+  const n = h.length === 3 ? h.split("").map(c => c + c).join("") : h;
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(n.slice(i, i + 2), 16) / 255)
+    .map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 0.42 ? "#141A17" : "#FFFFFF";
+}
+function routeColor(routeId){
+  const known = LINE_COLORS[lineKey(routeId)];
+  if (known) return known;
+  const g = state.gtfs && state.gtfs.routes[routeId];
+  if (g && g.color) return "#" + g.color;
+  let h = 0;
+  for (const ch of (routeId || "?")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+function routeName(routeId){
+  const g = state.gtfs && state.gtfs.routes[routeId];
+  return (g && g.short) || routeId || "?";
+}
+function headsign(tripId, routeId){
+  const t = state.gtfs && state.gtfs.trips[tripId];
+  if (t && t.headsign) return t.headsign;
+  const g = state.gtfs && state.gtfs.routes[routeId];
+  return (g && g.long) || "Route " + (routeId || "unknown");
+}
+
+function drawVehicles(){
+  const seen = new Set();
+  for (const v of state.vehicles){
+    if (v.lat == null || v.lon == null) continue;
+    seen.add(v.id);
+
+    // Breadcrumb of where this vehicle has actually been this session.
+    const trail = state.trails.get(v.id) || [];
+    const last = trail[trail.length - 1];
+    if (!last || last[0] !== v.lat || last[1] !== v.lon){
+      trail.push([v.lat, v.lon]);
+      if (trail.length > 120) trail.shift();
+      state.trails.set(v.id, trail);
+    }
+
+    const color = routeColor(v.routeId);
+    const label = routeName(v.routeId);
+    const sel = state.selected === v.id;
+    const cls = "veh-marker" + (sel ? " sel" : (state.selected ? " dim" : ""));
+    const size = sel ? 34 : 26;
+    const html = `<div class="pin" style="background:${color};border-color:${
+      textOn(color) === "#141A17" ? "rgba(20,26,23,.5)" : "#fff"
+    }"><b style="color:${textOn(color)}">${escapeHtml(label)}</b></div>`;
+    const icon = L.divIcon({ className: cls, iconSize: [size, size], iconAnchor: [size/2, size/2], html });
+
+    let m = markers.get(v.id);
+    if (!m){
+      m = L.marker([v.lat, v.lon], { icon }).addTo(map);
+      m.on("click", () => selectVehicle(v.id));
+      markers.set(v.id, m);
+      m._cls = cls;
+    } else {
+      m.setLatLng([v.lat, v.lon]);
+      if (m._cls !== cls){ m.setIcon(icon); m._cls = cls; }
+    }
+    m.bindTooltip(`${escapeHtml(label)} — ${escapeHtml(headsign(v.tripId, v.routeId))}`,
+                  { direction: "top", offset: [0, -14] });
+  }
+  for (const [id, m] of markers){
+    if (!seen.has(id)){ map.removeLayer(m); markers.delete(id); state.trails.delete(id); }
+  }
+  if (state.selected && !seen.has(state.selected)) clearSelection();
+  if (!fitted && markers.size){
+    const g = L.featureGroup([...markers.values()]);
+    map.fitBounds(g.getBounds().pad(0.25));
+    fitted = true;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Route overlay for the selected bus
+------------------------------------------------------------------ */
+function routeGeometry(v){
+  const g = state.gtfs;
+  if (g){
+    const t = v.tripId ? g.trips[v.tripId] : null;
+    // 1. The exact shape filed for this trip.
+    if (t && t.shape && g.shapes[t.shape]) return { pts: g.shapes[t.shape], source: "trip" };
+    // 2. The fullest shape on this line, when the live trip predates the loaded timetable.
+    if (v.routeId){
+      for (const dir of ["0", "1"]){
+        const s = g.routeShapes[v.routeId + "|" + dir];
+        if (s) return { pts: g.shapes[s], source: "line" };
+      }
+    }
+    // 3. Join up the trip's stops.
+    if (t && g.byTrip[v.tripId]){
+      const pts = g.byTrip[v.tripId]
+        .map(s => g.stops[s.stop])
+        .filter(Boolean)
+        .map(s => [s.lat, s.lon]);
+      if (pts.length > 1) return { pts, source: "stops" };
+    }
+  }
+  // 4. Nothing filed — show where this bus has been since the app opened.
+  const trail = state.trails.get(v.id) || [];
+  if (trail.length > 1) return { pts: trail, source: "trail" };
+  return null;
+}
+
+function tripStopMarkers(v){
+  const g = state.gtfs;
+  if (!g || !v.tripId || !g.byTrip[v.tripId]) return [];
+  return g.byTrip[v.tripId].map(s => {
+    const st = g.stops[s.stop];
+    if (!st) return null;
+    return L.circleMarker([st.lat, st.lon], {
+      radius: 4, color: "#fff", weight: 2, fillColor: routeColor(v.routeId), fillOpacity: 1
+    }).bindTooltip(`${escapeHtml(st.name)} · ${secsToHHMM(s.secs)}`, { className: "route-stop-label" });
+  }).filter(Boolean);
+}
+
+function drawSelection(fit){
+  routeLayer.clearLayers();
+  if (!state.selected) return;
+  const v = state.vehicles.find(x => x.id === state.selected);
+  if (!v) return;
+
+  const geo = routeGeometry(v);
+  if (geo){
+    const color = routeColor(v.routeId);
+    const casing = textOn(color) === "#141A17" ? "rgba(20,26,23,.55)" : "#fff";
+    L.polyline(geo.pts, { color: casing, weight: 9, opacity: .85 }).addTo(routeLayer);
+    L.polyline(geo.pts, {
+      color, weight: 5, opacity: .95,
+      dashArray: geo.source === "trail" ? "6 8" : null
+    }).addTo(routeLayer);
+  }
+  tripStopMarkers(v).forEach(m => m.addTo(routeLayer));
+
+  if (fit){
+    const layers = routeLayer.getLayers();
+    if (layers.length) map.fitBounds(L.featureGroup(layers).getBounds().pad(0.15));
+    else if (v.lat != null) map.setView([v.lat, v.lon], 16);
+  }
+}
+
+function selectVehicle(id){
+  state.selected = (state.selected === id) ? null : id;
+  drawVehicles();
+  drawSelection(true);
+  renderBuses();
+}
+function clearSelection(){
+  state.selected = null;
+  routeLayer.clearLayers();
+  drawVehicles();
+  renderBuses();
+}
+
+/* ------------------------------------------------------------------
+   Time helpers (service day in Europe/Paris)
+------------------------------------------------------------------ */
+const parisFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+});
+function parisNow(){
+  const p = {};
+  for (const part of parisFmt.formatToParts(new Date())) p[part.type] = part.value;
+  const hour = p.hour === "24" ? "00" : p.hour;
+  return {
+    ymd: `${p.year}${p.month}${p.day}`,
+    dateISO: `${p.year}-${p.month}-${p.day}`,
+    secs: (+hour) * 3600 + (+p.minute) * 60 + (+p.second)
+  };
+}
+function hhmmToSecs(s){
+  const m = /^(\d+):(\d+):(\d+)$/.exec((s || "").trim());
+  return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) : null;
+}
+function secsToHHMM(s){
+  s = ((s % 86400) + 86400) % 86400;
+  return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0");
+}
+function ago(ts){
+  if (!ts) return "just now";
+  const d = Math.max(0, Math.round(Date.now() / 1000 - ts));
+  if (d < 60) return d + "s ago";
+  if (d < 3600) return Math.round(d / 60) + " min ago";
+  return Math.round(d / 3600) + " h ago";
+}
+function escapeHtml(s){
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+    ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+/* ------------------------------------------------------------------
+   GTFS static
+------------------------------------------------------------------ */
+function parseCSV(text){
+  const rows = [];
+  let row = [], field = "", q = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (q){
+      if (c === '"'){ if (text[i+1] === '"'){ field += '"'; i++; } else q = false; }
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ","){ row.push(field); field = ""; }
+    else if (c === "\n"){ row.push(field); field = ""; rows.push(row); row = []; }
+    else if (c !== "\r") field += c;
+  }
+  if (field.length || row.length){ row.push(field); rows.push(row); }
+  if (!rows.length) return [];
+  const head = rows.shift().map(h => h.replace(/^\uFEFF/, "").trim());
+  return rows.filter(r => r.length > 1).map(r => {
+    const o = {};
+    head.forEach((h, i) => o[h] = (r[i] || "").trim());
+    return o;
+  });
+}
+
+async function buildGtfs(blob){
+  const zip = await JSZip.loadAsync(blob);
+  const read = async name => {
+    const f = zip.file(name) || zip.file(new RegExp(name + "$"))[0];
+    return f ? parseCSV(await f.async("string")) : [];
+  };
+  const [routes, trips, stops, stopTimes, cal, calDates, shapePts] = await Promise.all([
+    read("routes.txt"), read("trips.txt"), read("stops.txt"),
+    read("stop_times.txt"), read("calendar.txt"), read("calendar_dates.txt"),
+    read("shapes.txt")
+  ]);
+
+  const g = { routes: {}, trips: {}, stops: {}, stopList: [], byStop: {},
+              byTrip: {}, shapes: {}, routeShapes: {}, cal, calDates };
+  for (const r of routes){
+    g.routes[r.route_id] = {
+      short: r.route_short_name || r.route_long_name,
+      long: r.route_long_name || "",
+      color: (r.route_color || "").replace("#", "") || null
+    };
+  }
+  for (const t of trips){
+    g.trips[t.trip_id] = {
+      route: t.route_id, service: t.service_id,
+      headsign: t.trip_headsign || "", shape: t.shape_id || null,
+      dir: t.direction_id || "0"
+    };
+  }
+  for (const p of shapePts){
+    if (!p.shape_id) continue;
+    (g.shapes[p.shape_id] = g.shapes[p.shape_id] || []).push(
+      [+p.shape_pt_lat, +p.shape_pt_lon, +p.shape_pt_sequence]
+    );
+  }
+  for (const k in g.shapes){
+    g.shapes[k].sort((a, b) => a[2] - b[2]);
+    g.shapes[k] = g.shapes[k].map(p => [p[0], p[1]]);
+  }
+  // For each route and direction, remember the shape with the most points —
+  // the fullest version of the line, used when a live trip isn't in this timetable.
+  for (const id in g.trips){
+    const t = g.trips[id];
+    if (!t.shape || !g.shapes[t.shape]) continue;
+    const key = t.route + "|" + t.dir;
+    const best = g.routeShapes[key];
+    if (!best || g.shapes[t.shape].length > g.shapes[best].length) g.routeShapes[key] = t.shape;
+  }
+  for (const s of stops){
+    if (s.location_type && s.location_type !== "0") continue;
+    g.stops[s.stop_id] = { name: s.stop_name, lat: +s.stop_lat, lon: +s.stop_lon };
+    g.stopList.push({ id: s.stop_id, name: s.stop_name, lat: +s.stop_lat, lon: +s.stop_lon });
+  }
+  for (const st of stopTimes){
+    const secs = hhmmToSecs(st.departure_time || st.arrival_time);
+    if (secs == null) continue;
+    (g.byStop[st.stop_id] = g.byStop[st.stop_id] || []).push({
+      trip: st.trip_id, secs, seq: +st.stop_sequence
+    });
+    (g.byTrip[st.trip_id] = g.byTrip[st.trip_id] || []).push({
+      stop: st.stop_id, secs, seq: +st.stop_sequence
+    });
+  }
+  for (const k in g.byStop) g.byStop[k].sort((a, b) => a.secs - b.secs);
+  for (const k in g.byTrip) g.byTrip[k].sort((a, b) => a.seq - b.seq);
+  return g;
+}
+
+function activeServices(ymd){
+  const g = state.gtfs;
+  if (!g) return new Set();
+  const set = new Set();
+  const dow = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"][
+    new Date(ymd.slice(0,4) + "-" + ymd.slice(4,6) + "-" + ymd.slice(6,8) + "T12:00:00Z").getUTCDay()
+  ];
+  for (const c of g.cal){
+    if (c[dow] === "1" && c.start_date <= ymd && ymd <= c.end_date) set.add(c.service_id);
+  }
+  for (const d of g.calDates){
+    if (d.date !== ymd) continue;
+    if (d.exception_type === "1") set.add(d.service_id);
+    if (d.exception_type === "2") set.delete(d.service_id);
+  }
+  return set;
+}
+
+/* ------------------------------------------------------------------
+   Rendering
+------------------------------------------------------------------ */
+const $ = id => document.getElementById(id);
+
+function renderStatus(){
+  const dot = $("dot"), txt = $("statusText");
+  if (state.lastError === "blocked"){
+    dot.className = "dot down";
+    txt.textContent = "Feed blocked by the browser — open Setup for the fix";
+  } else if (state.lastError){
+    dot.className = "dot down";
+    txt.textContent = "Feed error: " + state.lastError;
+  } else if (!state.lastOk){
+    dot.className = "dot stale";
+    txt.textContent = "Loading live positions…";
+  } else {
+    const stale = state.feedTs && (Date.now() / 1000 - state.feedTs) > 180;
+    dot.className = "dot" + (stale ? " stale" : "");
+    const n = state.vehicles.filter(v => v.lat != null).length;
+    txt.textContent = n === 0
+      ? "Feed live, no buses reporting " + (state.feedTs ? "(" + ago(state.feedTs) + ")" : "")
+      : n + (n === 1 ? " bus" : " buses") + " on the road · updated " + ago(state.feedTs || state.lastOk / 1000);
+  }
+}
+
+function delayChip(sec){
+  if (sec == null) return "";
+  const m = Math.round(sec / 60);
+  if (Math.abs(m) < 1) return '<span class="ontime">on time</span>';
+  if (m > 0) return '<span class="late">' + m + " min late</span>";
+  return '<span class="early">' + (-m) + " min early</span>";
+}
+
+function renderBuses(){
+  const el = $("tab-buses");
+  const list = state.vehicles.filter(v => v.lat != null);
+  $("cBuses").textContent = list.length ? "(" + list.length + ")" : "";
+
+  if (state.lastError){
+    el.innerHTML = emptyBlock(
+      state.lastError === "blocked" ? "The browser wouldn't let this page read the feed" : "Couldn't reach the feed",
+      state.lastError === "blocked"
+        ? "The RTCA feed normally allows this. If you opened this file straight off your disk, serve it over http instead — see Setup."
+        : "The feed may be down for a moment. Try Refresh."
+    );
+    return;
+  }
+  if (!list.length){
+    el.innerHTML = emptyBlock("No buses reporting right now",
+      "RTCA runs roughly 06:30–19:30 on weekdays with a thinner Sunday service. Outside those hours the feed is normally empty.");
+    return;
+  }
+
+  const delays = {};
+  for (const t of state.trips) if (t.tripId) delays[t.tripId] = t.delay;
+
+  list.sort((a, b) => routeName(a.routeId).localeCompare(routeName(b.routeId), "fr", { numeric: true }));
+
+  let bar = "";
+  if (state.selected){
+    const v = list.find(x => x.id === state.selected);
+    if (v){
+      const geo = routeGeometry(v);
+      const note = !geo ? "no path available yet"
+        : geo.source === "trip" ? "path for this trip"
+        : geo.source === "line" ? "usual path for this line"
+        : geo.source === "stops" ? "path through this trip's stops"
+        : "tracked since you opened the app";
+      bar = `<div class="selbar">
+        <span class="swatch" style="background:${routeColor(v.routeId)}"></span>
+        <span class="what">${escapeHtml(routeName(v.routeId))} — ${escapeHtml(note)}</span>
+        <button type="button" id="clearSel">Show all</button>
+      </div>`;
+    }
+  }
+
+  el.innerHTML = bar + list.map(v => {
+    const d = delays[v.tripId];
+    const nextStop = v.stopId && state.gtfs && state.gtfs.stops[v.stopId]
+      ? state.gtfs.stops[v.stopId].name : null;
+    return `<button class="row${state.selected === v.id ? " selected" : ""}" data-veh="${escapeHtml(v.id)}">
+      <span class="badge" style="background:${routeColor(v.routeId)};color:${textOn(routeColor(v.routeId))}">${escapeHtml(routeName(v.routeId))}</span>
+      <span class="body">
+        <span class="head">${escapeHtml(headsign(v.tripId, v.routeId))}</span>
+        <span class="meta">${nextStop ? "Next: " + escapeHtml(nextStop) + " · " : ""}${ago(v.ts)}</span>
+      </span>
+      <span class="right meta">${delayChip(d)}</span>
+    </button>`;
+  }).join("");
+
+  el.querySelectorAll("button.row[data-veh]").forEach(b =>
+    b.addEventListener("click", () => selectVehicle(b.dataset.veh)));
+  const clear = document.getElementById("clearSel");
+  if (clear) clear.addEventListener("click", clearSelection);
+}
+
+function emptyBlock(title, body){
+  return `<div class="empty"><strong>${escapeHtml(title)}</strong>${escapeHtml(body)}</div>`;
+}
+
+function renderAlerts(){
+  const el = $("tab-alerts");
+  $("cAlerts").textContent = state.alerts.length ? "(" + state.alerts.length + ")" : "";
+  if (!state.alerts.length){
+    el.innerHTML = emptyBlock("No service notices", "RTCA hasn't published any disruptions on the feed.");
+    return;
+  }
+  el.innerHTML = state.alerts.map(a => `<div class="alert">
+      <h3>${escapeHtml(a.header || "Service notice")}</h3>
+      ${a.body ? "<p>" + escapeHtml(a.body) + "</p>" : ""}
+      ${a.entities.filter(e => e.routeId).length
+        ? '<p style="margin-top:.3rem">Lines: ' +
+          a.entities.filter(e => e.routeId).map(e => escapeHtml(routeName(e.routeId))).join(", ") + "</p>"
+        : ""}
+    </div>`).join("");
+}
+
+function renderDepartures(){
+  const el = $("departures");
+  if (!state.gtfs){
+    el.innerHTML = emptyBlock("Load the timetable first",
+      "Stop departures need the GTFS timetable as well as the live feed. Setup has the download.");
+    return;
+  }
+  if (!state.stopId){
+    el.innerHTML = emptyBlock("Pick a stop", "Search above, then this shows the next departures with live delays applied.");
+    return;
+  }
+
+  const now = parisNow();
+  const services = activeServices(now.ymd);
+  const g = state.gtfs;
+  const rows = (g.byStop[state.stopId] || [])
+    .filter(st => {
+      const t = g.trips[st.trip];
+      return t && services.has(t.service) && st.secs >= now.secs - 120 && st.secs <= now.secs + 7200;
+    })
+    .slice(0, 12);
+
+  const byTrip = {};
+  for (const t of state.trips) if (t.tripId) byTrip[t.tripId] = t;
+
+  if (!rows.length){
+    el.innerHTML = emptyBlock("Nothing scheduled in the next two hours",
+      "Either the service has finished for the day, or the loaded timetable doesn't cover today.");
+    return;
+  }
+
+  el.innerHTML = rows.map(st => {
+    const t = g.trips[st.trip];
+    const tu = byTrip[st.trip];
+    let delay = tu ? tu.delay : null;
+    let predicted = null;
+    if (tu){
+      const s = tu.stops.find(x => x.stopId === state.stopId || x.seq === st.seq);
+      if (s){
+        if (s.depDelay != null) delay = s.depDelay;
+        else if (s.arrDelay != null) delay = s.arrDelay;
+        if (s.depTime) predicted = s.depTime;
+        else if (s.arrTime) predicted = s.arrTime;
+      }
+    }
+    let mins;
+    if (predicted){
+      mins = Math.round((predicted - Date.now() / 1000) / 60);
+    } else {
+      mins = Math.round((st.secs + (delay || 0) - now.secs) / 60);
+    }
+    const live = tu ? "" : ' <span style="opacity:.6">timetable</span>';
+    return `<div class="row">
+      <span class="badge" style="background:${routeColor(t.route)};color:${textOn(routeColor(t.route))}">${escapeHtml(routeName(t.route))}</span>
+      <span class="body">
+        <span class="head">${escapeHtml(t.headsign || headsign(st.trip, t.route))}</span>
+        <span class="meta">${secsToHHMM(st.secs)} scheduled${live}</span>
+      </span>
+      <span class="right">
+        <span class="when ${delay != null ? (delay > 90 ? "late" : delay < -90 ? "early" : "ontime") : ""}">
+          ${mins <= 0 ? "due" : mins + "′"}
+        </span>
+        <small>${delay != null ? delayChip(delay).replace(/<[^>]+>/g, "") : ""}</small>
+      </span>
+    </div>`;
+  }).join("");
+}
+
+function renderAll(){
+  renderStatus();
+  renderBuses();
+  renderDepartures();
+  drawVehicles();
+  drawSelection(false);
+}
+
+/* ------------------------------------------------------------------
+   Stop search
+------------------------------------------------------------------ */
+$("stopSearch").addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase();
+  const box = $("stopResults");
+  if (!state.gtfs || q.length < 2){ box.innerHTML = ""; return; }
+  const hits = state.gtfs.stopList
+    .filter(s => s.name.toLowerCase().includes(q))
+    .slice(0, 8);
+  box.innerHTML = hits.map(s =>
+    `<button class="row" data-stop="${escapeHtml(s.id)}">
+       <span class="body"><span class="head">${escapeHtml(s.name)}</span></span>
+     </button>`).join("");
+  box.querySelectorAll("button.row").forEach(b => b.addEventListener("click", () => {
+    state.stopId = b.dataset.stop;
+    state.stopName = state.gtfs.stops[state.stopId].name;
+    $("stopSearch").value = state.stopName;
+    box.innerHTML = "";
+    const s = state.gtfs.stops[state.stopId];
+    if (stopMarker) map.removeLayer(stopMarker);
+    stopMarker = L.marker([s.lat, s.lon], {
+      icon: L.divIcon({ className: "", html: '<div class="stop-dot"></div>', iconSize: [10, 10] })
+    }).addTo(map).bindPopup(escapeHtml(s.name));
+    map.setView([s.lat, s.lon], 15);
+    try { localStorage.setItem("rtca-stop", state.stopId); } catch (err) {}
+    renderDepartures();
+  }));
+});
+
+/* ------------------------------------------------------------------
+   Tabs, buttons
+------------------------------------------------------------------ */
+document.querySelectorAll("nav.tabs button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", String(b === btn)));
+    ["buses","stop","alerts","setup"].forEach(t => $("tab-" + t).hidden = (t !== btn.dataset.tab));
+    setTimeout(() => map.invalidateSize(), 50);
+  });
+});
+
+$("refreshBtn").addEventListener("click", refresh);
+
+$("proxyInput").value = proxy;
+$("saveProxy").addEventListener("click", () => {
+  proxy = $("proxyInput").value.trim();
+  try { localStorage.setItem("rtca-proxy", proxy); } catch (e) {}
+  state.lastError = null;
+  refresh();
+});
+
+function setGtfsState(msg){ $("gtfsState").textContent = msg; }
+
+$("loadGtfs").addEventListener("click", async () => {
+  $("loadGtfs").disabled = true;
+  setGtfsState("Downloading timetable…");
+  try {
+    const res = await fetch(withProxy(GTFS_ZIP));
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    state.gtfs = await buildGtfs(await res.blob());
+    afterGtfs();
+  } catch (e) {
+    setGtfsState("Download failed (" + e.message + "). Save gtfs.zip from transport.data.gouv.fr and pick it below.");
+  } finally {
+    $("loadGtfs").disabled = false;
+  }
+});
+
+$("gtfsFile").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  setGtfsState("Reading " + f.name + "…");
+  try {
+    state.gtfs = await buildGtfs(f);
+    afterGtfs();
+  } catch (err) {
+    setGtfsState("Couldn't read that file: " + err.message);
+  }
+});
+
+function afterGtfs(){
+  const g = state.gtfs;
+  setGtfsState(Object.keys(g.routes).length + " lines, " + g.stopList.length + " stops loaded.");
+  try {
+    const saved = localStorage.getItem("rtca-stop");
+    if (saved && g.stops[saved]){
+      state.stopId = saved;
+      state.stopName = g.stops[saved].name;
+      $("stopSearch").value = state.stopName;
+    }
+  } catch (e) {}
+  renderAll();
+}
+
+setGtfsState("Not loaded — live positions work without it, stop departures don't.");
+renderAlerts();
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>
