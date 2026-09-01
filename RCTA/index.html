@@ -152,6 +152,35 @@
   }
   button.row.selected{background:#fff;box-shadow:inset 4px 0 0 var(--pine);}
   .route-stop-label{font-size:.78rem;}
+  .ttnote{padding:.6rem 1rem;background:#F3EEDC;border-bottom:1px solid var(--line);
+    font-size:.83rem;color:#6B5A24;}
+  .row.close{background:#F1F6F1;box-shadow:inset 3px 0 0 var(--go);}
+  .locate-btn{display:block;width:30px;height:30px;background:#fff;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;color:var(--pine);}
+  .locate-btn.on{color:#2F6690;}
+  .locate-btn svg{width:16px;height:16px;display:block;}
+  .here-dot{border-radius:50%;background:#2F6690;border:3px solid #fff;
+    box-shadow:0 0 0 1px rgba(47,102,144,.5);}
+
+  /* The selected bus's remaining calls, drawn as a timeline down the line colour. */
+  .stoplist{background:var(--paper);border-bottom:1px solid var(--line);padding-bottom:.4rem;}
+  .stoplist .sl-head{font-size:.78rem;color:var(--muted);padding:.55rem 1rem .35rem;}
+  .stoplist ol{list-style:none;margin:0;padding:0 1rem;max-height:15rem;overflow-y:auto;}
+  .stoplist li{position:relative;display:flex;gap:.6rem;align-items:baseline;
+    padding:.3rem 0 .3rem 1.5rem;font-size:.9rem;}
+  .stoplist li::before{content:"";position:absolute;left:.31rem;top:0;bottom:0;
+    width:2px;background:var(--rc,var(--line));opacity:.45;}
+  .stoplist li:first-child::before{top:.6rem;}
+  .stoplist li:last-child::before{bottom:calc(100% - .6rem);}
+  .stoplist .sl-dot{position:absolute;left:0;top:.36rem;width:.66rem;height:.66rem;
+    border-radius:50%;background:var(--paper);border:2px solid var(--rc,var(--line));}
+  .stoplist li.now{font-weight:700;}
+  .stoplist li.now .sl-dot{background:var(--rc,var(--pine));box-shadow:0 0 0 3px rgba(20,26,23,.12);}
+  .stoplist .sl-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .stoplist .sl-time{flex:none;color:var(--muted);font-size:.84rem;}
+  .stoplist li.now .sl-time{color:var(--ink);}
+  .stoplist li.past{opacity:.45;}
+  .stoplist li.past .sl-dot{background:var(--line);border-color:var(--line);}
   @media (prefers-reduced-motion:no-preference){
     .leaflet-marker-icon{transition:transform .6s linear;}
   }
@@ -188,6 +217,9 @@
         <span>Stop</span>
         <input type="search" id="stopSearch" placeholder="Search a stop name" autocomplete="off">
       </label>
+      <div class="pad" style="padding:.55rem 1rem">
+        <button class="btn ghost" id="nearMe" type="button">Use my nearest stop</button>
+      </div>
       <div id="stopResults"></div>
       <div id="departures"></div>
     </section>
@@ -234,6 +266,13 @@
           matching GTFS zip from the same dataset.</p>
           <p>Positions come straight from the buses, so a bus that is off‑route, parked, or missing from the
           map is telling you something real about the vehicle, not about this app.</p>
+          <p>The published <code>gtfs.zip</code> expires at the end of every holiday period, and RTCA is
+          usually a while re-publishing, so for days at a time no timetable covers today. Departures are
+          therefore built from the trip‑update feed, which carries about two hours of real predictions for
+          the service actually running. Beyond that the board falls back to the last edition that had a full
+          term‑time service, and says so.</p>
+          <p>Departures are matched to the feed by <code>stop_code</code>, and lines by their number, because
+          the live feed and the timetable file don't share trip or route ids.</p>
         </div>
       </details>
     </section>
@@ -252,6 +291,11 @@ const FEEDS = {
   alerts:   "https://proxy.transport.data.gouv.fr/resource/rtca-carcassonne-gtfs-rt-service-alert"
 };
 const GTFS_ZIP = "https://www.data.gouv.fr/api/1/datasets/r/941123b0-004e-4f48-81e7-8c62fb4f07aa";
+/* transport.data.gouv.fr keeps every edition RTCA has ever published. When the
+   current gtfs.zip has expired — it does every school holiday — we go back to
+   the last edition that had a full term-time service. */
+const DATASET_API = "https://transport.data.gouv.fr/api/datasets/6661b213e00b47a6f617e471";
+const TERM_GTFS_FALLBACK = "https://transport-data-gouv-fr-resource-history-prod.cellar-c2.services.clever-cloud.com/81876/81876.20260324.101136.987494.zip";
 const REFRESH_MS = 20000;
 
 let proxy = "";
@@ -374,7 +418,9 @@ function parseFeed(bytes){
 const state = {
   vehicles: [], trips: [], alerts: [],
   feedTs: null, lastOk: null, lastError: null,
-  gtfs: null, stopId: null, stopName: null,
+  gtfs: null, gtfsLabel: "current", gtfsLoading: false,
+  gtfsTerm: null, gtfsTermLabel: "school-term", termTried: false,
+  stopId: null, stopName: null, here: null,
   selected: null, trails: new Map()
 };
 
@@ -437,8 +483,16 @@ const LINE_COLORS = {
   "SC4":"#5B0F7A", "SC5":"#5B0F7A", "SC6":"#5C2314",
   "SC7":"#8C3FA0", "SC8":"#8C3FA0", "SC9":"#8C3FA0"
 };
+/* The live feed says "7"; the timetable calls that route_id 67. Everything
+   downstream wants the timetable's id, so translate once, here. */
+function resolveRoute(routeId){
+  const g = state.gtfs;
+  if (!g || routeId == null) return routeId;
+  if (g.routes[routeId]) return routeId;
+  return g.routeByShort[String(routeId).toUpperCase()] || routeId;
+}
 function lineKey(routeId){
-  const g = state.gtfs && state.gtfs.routes[routeId];
+  const g = state.gtfs && state.gtfs.routes[resolveRoute(routeId)];
   const raw = (g && g.short) || routeId || "";
   return raw.toUpperCase().replace(/^LIGNE\s*/, "").replace(/[^A-Z0-9]/g, "").replace(/^0+(?=\d)/, "");
 }
@@ -453,21 +507,51 @@ function textOn(hex){
 function routeColor(routeId){
   const known = LINE_COLORS[lineKey(routeId)];
   if (known) return known;
-  const g = state.gtfs && state.gtfs.routes[routeId];
+  const g = state.gtfs && state.gtfs.routes[resolveRoute(routeId)];
   if (g && g.color) return "#" + g.color;
   let h = 0;
   for (const ch of (routeId || "?")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return PALETTE[h % PALETTE.length];
 }
 function routeName(routeId){
-  const g = state.gtfs && state.gtfs.routes[routeId];
+  const g = state.gtfs && state.gtfs.routes[resolveRoute(routeId)];
   return (g && g.short) || routeId || "?";
 }
 function headsign(tripId, routeId){
   const t = state.gtfs && state.gtfs.trips[tripId];
   if (t && t.headsign) return t.headsign;
-  const g = state.gtfs && state.gtfs.routes[routeId];
+  const g = state.gtfs && state.gtfs.routes[resolveRoute(routeId)];
   return (g && g.long) || "Route " + (routeId || "unknown");
+}
+/* Live stop ids are the timetable's stop_code behind a feed prefix: 0:DME01. */
+function rtCode(id){ return id == null ? null : String(id).replace(/^\d+:/, ""); }
+
+/* The stops the feed still expects a trip to call at, resolved against the
+   timetable so we get a name and a position rather than a bare code. */
+function liveTripStops(v){
+  const g = state.gtfs;
+  const tu = v && v.tripId ? state.trips.find(t => t.tripId === v.tripId) : null;
+  if (!tu) return [];
+  const out = [];
+  for (const s of tu.stops){
+    const code = rtCode(s.stopId);
+    const id = g ? g.byCode[code] : null;
+    const st = id ? g.stops[id] : null;
+    const when = s.depTime != null ? s.depTime : s.arrTime;
+    if (!st && when == null) continue;
+    out.push({
+      id, name: st ? st.name : code, lat: st ? st.lat : null, lon: st ? st.lon : null,
+      when, past: when != null && when < Date.now() / 1000 - 60,
+      delay: s.depDelay != null ? s.depDelay : (s.arrDelay != null ? s.arrDelay : tu.delay)
+    });
+  }
+  return out;
+}
+/* Where a live trip finishes, per the feed's own last prediction. */
+function liveDest(v){
+  const stops = liveTripStops(v);
+  if (stops.length > 1) return stops[stops.length - 1].name;
+  return headsign(v.tripId, v.routeId);
 }
 
 function drawVehicles(){
@@ -505,7 +589,7 @@ function drawVehicles(){
       m.setLatLng([v.lat, v.lon]);
       if (m._cls !== cls){ m.setIcon(icon); m._cls = cls; }
     }
-    m.bindTooltip(`${escapeHtml(label)} — ${escapeHtml(headsign(v.tripId, v.routeId))}`,
+    m.bindTooltip(`${escapeHtml(label)} — ${escapeHtml(liveDest(v))}`,
                   { direction: "top", offset: [0, -14] });
   }
   for (const [id, m] of markers){
@@ -522,25 +606,53 @@ function drawVehicles(){
 /* ------------------------------------------------------------------
    Route overlay for the selected bus
 ------------------------------------------------------------------ */
+/* Mean distance from a set of points to a polyline, sampled — good enough to
+   tell the outbound shape of a line from the inbound one. */
+function shapeFit(pts, targets){
+  const step = Math.max(1, Math.floor(pts.length / 400));
+  let sum = 0;
+  for (const t of targets){
+    let best = Infinity;
+    for (let i = 0; i < pts.length; i += step){
+      const dy = pts[i][0] - t[0], dx = (pts[i][1] - t[1]) * 0.73;
+      const d = dy * dy + dx * dx;
+      if (d < best) best = d;
+    }
+    sum += Math.sqrt(best);
+  }
+  return sum / targets.length;
+}
+
 function routeGeometry(v){
   const g = state.gtfs;
   if (g){
     const t = v.tripId ? g.trips[v.tripId] : null;
     // 1. The exact shape filed for this trip.
-    if (t && t.shape && g.shapes[t.shape]) return { pts: g.shapes[t.shape], source: "trip" };
-    // 2. The fullest shape on this line, when the live trip predates the loaded timetable.
-    if (v.routeId){
-      for (const dir of ["0", "1"]){
-        const s = g.routeShapes[v.routeId + "|" + dir];
-        if (s) return { pts: g.shapes[s], source: "line" };
+    if (t && t.shape && g.shapes[t.shape]) return { pts: g.shapes[t.shape], shape: t.shape, source: "trip" };
+    // 2. The live feed runs trips no published timetable contains, so take the
+    //    filed shape for this line that best fits where the bus is actually going.
+    const rid = resolveRoute(v.routeId);
+    const cands = (g.routeAllShapes[rid] || []).filter(sh => g.shapes[sh]);
+    if (cands.length){
+      const targets = liveTripStops(v).filter(x => x.lat != null).map(x => [x.lat, x.lon]);
+      if (v.lat != null) targets.push([v.lat, v.lon]);
+      let best = cands[0], source = "line";
+      if (targets.length){
+        let bestScore = Infinity;
+        for (const sh of cands){
+          const sc = shapeFit(g.shapes[sh], targets);
+          if (sc < bestScore){ bestScore = sc; best = sh; }
+        }
+        source = "matched";
       }
+      return { pts: g.shapes[best], shape: best, source };
     }
     // 3. Join up the trip's stops.
     if (t && g.byTrip[v.tripId]){
       const pts = g.byTrip[v.tripId]
-        .map(s => g.stops[s.stop])
+        .map(x => g.stops[x.stop])
         .filter(Boolean)
-        .map(s => [s.lat, s.lon]);
+        .map(x => [x.lat, x.lon]);
       if (pts.length > 1) return { pts, source: "stops" };
     }
   }
@@ -550,16 +662,43 @@ function routeGeometry(v){
   return null;
 }
 
-function tripStopMarkers(v){
+/* The stop list for the selected bus: the feed's own remaining calls when it
+   has them, otherwise the stops of a representative trip along the same path. */
+function selectionStops(v){
   const g = state.gtfs;
-  if (!g || !v.tripId || !g.byTrip[v.tripId]) return [];
-  return g.byTrip[v.tripId].map(s => {
-    const st = g.stops[s.stop];
-    if (!st) return null;
+  const live = liveTripStops(v).filter(x => x.lat != null);
+  if (live.length > 1){
+    let next = live.findIndex(x => !x.past);
+    if (next < 0) next = live.length - 1;
+    return { stops: live, live: true, next };
+  }
+  if (g){
+    const geo = routeGeometry(v);
+    const trip = geo && geo.shape ? g.shapeTrip[geo.shape] : null;
+    if (trip && g.byTrip[trip]){
+      const stops = g.byTrip[trip].map(x => {
+        const st = g.stops[x.stop];
+        return st ? { id: x.stop, name: st.name, lat: st.lat, lon: st.lon, when: null, secs: x.secs } : null;
+      }).filter(Boolean);
+      if (stops.length > 1) return { stops, live: false };
+    }
+  }
+  return { stops: live, live: live.length > 0, next: 0 };
+}
+
+function tripStopMarkers(v){
+  const sel = selectionStops(v);
+  const color = routeColor(v.routeId);
+  return sel.stops.map((st, i) => {
+    const first = sel.live && i === sel.next;
+    const label = st.when != null ? epochHHMM(st.when)
+                : st.secs != null ? secsToHHMM(st.secs) : null;
     return L.circleMarker([st.lat, st.lon], {
-      radius: 4, color: "#fff", weight: 2, fillColor: routeColor(v.routeId), fillOpacity: 1
-    }).bindTooltip(`${escapeHtml(st.name)} · ${secsToHHMM(s.secs)}`, { className: "route-stop-label" });
-  }).filter(Boolean);
+      radius: first ? 6 : 4, color: "#fff", weight: 2,
+      fillColor: first ? "#141A17" : color, fillOpacity: 1
+    }).bindTooltip(escapeHtml(st.name) + (label ? " · " + label : ""),
+                   { className: "route-stop-label" });
+  });
 }
 
 function drawSelection(fit){
@@ -625,6 +764,10 @@ function secsToHHMM(s){
   s = ((s % 86400) + 86400) % 86400;
   return String(Math.floor(s / 3600)).padStart(2, "0") + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0");
 }
+const parisClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false
+});
+function epochHHMM(epoch){ return parisClock.format(new Date(epoch * 1000)); }
 function ago(ts){
   if (!ts) return "just now";
   const d = Math.max(0, Math.round(Date.now() / 1000 - ts));
@@ -675,14 +818,20 @@ async function buildGtfs(blob){
     read("shapes.txt")
   ]);
 
-  const g = { routes: {}, trips: {}, stops: {}, stopList: [], byStop: {},
-              byTrip: {}, shapes: {}, routeShapes: {}, cal, calDates };
+  const g = { routes: {}, routeByShort: {}, trips: {}, stops: {}, stopList: [],
+              stations: {}, stationOf: {}, byCode: {}, byStop: {}, byTrip: {},
+              shapes: {}, routeShapes: {}, routeAllShapes: {}, shapeTrip: {},
+              cal, calDates, edition: null };
   for (const r of routes){
+    const short = r.route_short_name || r.route_long_name;
     g.routes[r.route_id] = {
-      short: r.route_short_name || r.route_long_name,
+      short,
       long: r.route_long_name || "",
       color: (r.route_color || "").replace("#", "") || null
     };
+    // The live feed identifies a bus by its line number ("1", "7", "AERO"),
+    // not by the route_id the timetable uses, so index both ways.
+    if (short) g.routeByShort[String(short).toUpperCase()] = r.route_id;
   }
   for (const t of trips){
     g.trips[t.trip_id] = {
@@ -709,12 +858,33 @@ async function buildGtfs(blob){
     const key = t.route + "|" + t.dir;
     const best = g.routeShapes[key];
     if (!best || g.shapes[t.shape].length > g.shapes[best].length) g.routeShapes[key] = t.shape;
+    if (!g.shapeTrip[t.shape]) g.shapeTrip[t.shape] = id;
+    const all = g.routeAllShapes[t.route] = g.routeAllShapes[t.route] || [];
+    if (!all.includes(t.shape)) all.push(t.shape);
   }
+  // Longest first, and capped: matching a live trip against every variant of a
+  // line is pointless once the short school-run shapes are out of the running.
+  for (const rid in g.routeAllShapes){
+    g.routeAllShapes[rid].sort((a, b) => g.shapes[b].length - g.shapes[a].length);
+    g.routeAllShapes[rid] = g.routeAllShapes[rid].slice(0, 16);
+  }
+  // Stops come as a station plus one child quay per direction. Searching and
+  // departures work on the station; the live feed and stop_times work on quays.
+  const stationName = {};
+  for (const s of stops) if (s.location_type === "1") stationName[s.stop_id] = s.stop_name;
   for (const s of stops){
     if (s.location_type && s.location_type !== "0") continue;
-    g.stops[s.stop_id] = { name: s.stop_name, lat: +s.stop_lat, lon: +s.stop_lon };
-    g.stopList.push({ id: s.stop_id, name: s.stop_name, lat: +s.stop_lat, lon: +s.stop_lon });
+    const lat = +s.stop_lat, lon = +s.stop_lon;
+    const sta = s.parent_station || s.stop_id;
+    g.stops[s.stop_id] = { name: s.stop_name, lat, lon, code: s.stop_code || null, station: sta };
+    if (s.stop_code) g.byCode[s.stop_code] = s.stop_id;
+    g.stationOf[s.stop_id] = sta;
+    const st = g.stations[sta] || (g.stations[sta] =
+      { id: sta, name: stationName[sta] || s.stop_name, lat, lon, stops: [] });
+    st.stops.push(s.stop_id);
   }
+  g.stopList = Object.keys(g.stations).map(k => g.stations[k])
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
   for (const st of stopTimes){
     const secs = hhmmToSecs(st.departure_time || st.arrival_time);
     if (secs == null) continue;
@@ -730,8 +900,7 @@ async function buildGtfs(blob){
   return g;
 }
 
-function activeServices(ymd){
-  const g = state.gtfs;
+function activeServices(g, ymd){
   if (!g) return new Set();
   const set = new Set();
   const dow = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"][
@@ -814,6 +983,7 @@ function renderBuses(){
       const geo = routeGeometry(v);
       const note = !geo ? "no path available yet"
         : geo.source === "trip" ? "path for this trip"
+        : geo.source === "matched" ? "path for this line, matched to where it's heading"
         : geo.source === "line" ? "usual path for this line"
         : geo.source === "stops" ? "path through this trip's stops"
         : "tracked since you opened the app";
@@ -821,18 +991,20 @@ function renderBuses(){
         <span class="swatch" style="background:${routeColor(v.routeId)}"></span>
         <span class="what">${escapeHtml(routeName(v.routeId))} — ${escapeHtml(note)}</span>
         <button type="button" id="clearSel">Show all</button>
-      </div>`;
+      </div>` + stopListHtml(v);
     }
   }
 
   el.innerHTML = bar + list.map(v => {
     const d = delays[v.tripId];
-    const nextStop = v.stopId && state.gtfs && state.gtfs.stops[v.stopId]
-      ? state.gtfs.stops[v.stopId].name : null;
+    const upcoming = liveTripStops(v);
+    const nextStop = upcoming.length ? upcoming[0].name
+      : (v.stopId && state.gtfs && state.gtfs.stops[rtCode(v.stopId)]
+         ? state.gtfs.stops[rtCode(v.stopId)].name : null);
     return `<button class="row${state.selected === v.id ? " selected" : ""}" data-veh="${escapeHtml(v.id)}">
       <span class="badge" style="background:${routeColor(v.routeId)};color:${textOn(routeColor(v.routeId))}">${escapeHtml(routeName(v.routeId))}</span>
       <span class="body">
-        <span class="head">${escapeHtml(headsign(v.tripId, v.routeId))}</span>
+        <span class="head">${escapeHtml(liveDest(v))}</span>
         <span class="meta">${nextStop ? "Next: " + escapeHtml(nextStop) + " · " : ""}${ago(v.ts)}</span>
       </span>
       <span class="right meta">${delayChip(d)}</span>
@@ -843,6 +1015,30 @@ function renderBuses(){
     b.addEventListener("click", () => selectVehicle(b.dataset.veh)));
   const clear = document.getElementById("clearSel");
   if (clear) clear.addEventListener("click", clearSelection);
+}
+
+/* Google-Maps-ish list of what the selected bus still has to call at. */
+function stopListHtml(v){
+  const sel = selectionStops(v);
+  if (sel.stops.length < 2) return "";
+  const color = routeColor(v.routeId);
+  const head = sel.live
+    ? "Stops on this run · live times, calls already made greyed out"
+    : "Stops on this line · timetable order, no live times for this run";
+  const items = sel.stops.map((st, i) => {
+    const label = st.when != null ? epochHHMM(st.when)
+                : st.secs != null ? secsToHHMM(st.secs) : "";
+    const now = sel.live && i === sel.next;
+    return `<li class="${now ? "now" : st.past ? "past" : ""}">
+      <span class="sl-dot"></span>
+      <span class="sl-name">${escapeHtml(st.name)}</span>
+      <span class="sl-time">${escapeHtml(label)}</span>
+    </li>`;
+  }).join("");
+  return `<div class="stoplist" style="--rc:${color}">
+    <div class="sl-head">${head}</div>
+    <ol>${items}</ol>
+  </div>`;
 }
 
 function emptyBlock(title, body){
@@ -866,72 +1062,235 @@ function renderAlerts(){
     </div>`).join("");
 }
 
+/* ------------------------------------------------------------------
+   Departures
+
+   RTCA's published gtfs.zip expires at the end of every holiday period, so for
+   days at a time no timetable covers today at all. The trip-update feed does
+   though — it carries about two hours of real predictions for the service
+   actually running — so the board is built from that, and a timetable is used
+   only to fill in beyond the feed's horizon.
+------------------------------------------------------------------ */
+function stationStops(g, stationId){
+  if (!g) return [];
+  if (g.stations[stationId]) return g.stations[stationId].stops;
+  return g.stops[stationId] ? [stationId] : [];
+}
+
+function destOfTripUpdate(tu){
+  const g = state.gtfs;
+  const last = tu.stops[tu.stops.length - 1];
+  if (tu.stops.length > 1 && last && g){
+    const id = g.byCode[rtCode(last.stopId)];
+    if (id && g.stops[id]) return g.stops[id].name;
+  }
+  const r = g && g.routes[resolveRoute(tu.routeId)];
+  return (r && r.long) || "Line " + (tu.routeId || "?");
+}
+
+function liveDepartures(stationId){
+  const g = state.gtfs;
+  const ids = new Set(stationStops(g, stationId).concat([stationId]));
+  const codes = new Set();
+  for (const id of ids) if (g && g.stops[id] && g.stops[id].code) codes.add(g.stops[id].code);
+  const nowS = Date.now() / 1000;
+  const timeOf = st => (st.depTime != null ? st.depTime : st.arrTime);
+  const out = [];
+  for (const tu of state.trips){
+    let mine = -1, when = null;
+    for (let i = 0; i < tu.stops.length; i++){
+      const code = rtCode(tu.stops[i].stopId);
+      const id = g ? g.byCode[code] : null;
+      if (!codes.has(code) && !(id && ids.has(id))) continue;
+      const t = timeOf(tu.stops[i]);
+      if (t == null || t < nowS - 90) continue;   // this call has already been made
+      mine = i; when = t; break;
+    }
+    if (mine < 0) continue;
+
+    // Stops it still has to serve before yours, and whether it has set off.
+    let away = 0;
+    for (let i = 0; i < mine; i++){
+      const t = timeOf(tu.stops[i]);
+      if (t != null && t > nowS && t < when) away++;
+    }
+    const firstT = tu.stops.length ? timeOf(tu.stops[0]) : null;
+    const st = tu.stops[mine];
+    out.push({
+      epoch: when, route: tu.routeId, dest: destOfTripUpdate(tu), live: true,
+      tripId: tu.tripId, away, atOrigin: mine === 0,
+      started: firstT == null || firstT <= nowS, firstEpoch: firstT,
+      vehicle: state.vehicles.find(v => v.tripId && v.tripId === tu.tripId) || null,
+      delay: st.depDelay != null ? st.depDelay : (st.arrDelay != null ? st.arrDelay : tu.delay)
+    });
+  }
+  return out.sort((a, b) => a.epoch - b.epoch);
+}
+
+function ymdShift(ymd, days){
+  const d = new Date(Date.UTC(+ymd.slice(0,4), +ymd.slice(4,6) - 1, +ymd.slice(6,8)));
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10).replace(/-/g, "");
+}
+function servicesOn(g, ymd){
+  g._svc = g._svc || {};
+  if (!g._svc[ymd]) g._svc[ymd] = activeServices(g, ymd);
+  return g._svc[ymd];
+}
+function dayLabel(ymd){
+  return new Date(Date.UTC(+ymd.slice(0,4), +ymd.slice(4,6) - 1, +ymd.slice(6,8)))
+    .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/* Which day of a timetable stands in for today at this stop. Today itself if
+   the edition covers it; otherwise the same weekday of whichever week it does
+   cover has the most departures here — which lands on a term-time week rather
+   than a thin August one. */
+function referenceDay(g, stationId){
+  if (!g) return null;
+  const today = parisNow().ymd;
+  const rows = [];
+  for (const id of stationStops(g, stationId)) for (const st of (g.byStop[id] || [])) rows.push(st);
+  if (!rows.length) return null;
+  const count = svc => {
+    let n = 0;
+    for (const st of rows){ const t = g.trips[st.trip]; if (t && svc.has(t.service)) n++; }
+    return n;
+  };
+  const todayCount = count(servicesOn(g, today));
+  if (todayCount) return { ymd: today, count: todayCount, today: true };
+  let best = null;
+  for (let i = 7; i <= 371; i += 7){
+    const ymd = ymdShift(today, -i);
+    const svc = servicesOn(g, ymd);
+    if (!svc.size) continue;
+    const n = count(svc);
+    if (n && (!best || n > best.count)) best = { ymd, count: n, today: false };
+  }
+  return best;
+}
+
+/* Best available timetable for this stop: today's if we have one, else the
+   fullest recent week from whichever edition is loaded. */
+function pickTimetable(stationId){
+  const cands = [];
+  if (state.gtfs) cands.push({ g: state.gtfs, label: state.gtfsLabel });
+  if (state.gtfsTerm) cands.push({ g: state.gtfsTerm, label: state.gtfsTermLabel });
+  let best = null;
+  for (const c of cands){
+    const ref = referenceDay(c.g, stationId);
+    if (!ref) continue;
+    if (ref.today) return { g: c.g, ref, label: c.label };
+    if (!best || ref.count > best.ref.count) best = { g: c.g, ref, label: c.label };
+  }
+  return best;
+}
+
+function timetableDepartures(tt, stationId, now){
+  const g = tt.g, ref = tt.ref;
+  const svc = servicesOn(g, ref.ymd);
+  const base = Math.round(Date.now() / 1000) - now.secs;
+  const out = [];
+  for (const id of stationStops(g, stationId)){
+    for (const st of (g.byStop[id] || [])){
+      const t = g.trips[st.trip];
+      if (!t || !svc.has(t.service)) continue;
+      if (st.secs < now.secs - 120 || st.secs > now.secs + 7200) continue;
+      const r = g.routes[t.route];
+      out.push({
+        epoch: base + st.secs, route: (r && r.short) || t.route, live: false,
+        dest: t.headsign || (r && r.long) || "Line " + t.route, delay: null
+      });
+    }
+  }
+  return out.sort((a, b) => a.epoch - b.epoch);
+}
+
+/* The bit you actually want on a kerb: is it round the corner, or has it not
+   set off yet. Counted from the feed's own predictions, so it stays right even
+   though a trip update lists calls the bus has already made. */
+function howFar(d){
+  if (!d.live) return "";
+  if (!d.started) return d.atOrigin ? "starts from this stop"
+                                    : "starts at " + epochHHMM(d.firstEpoch);
+  if (d.away <= 0) return "this stop is next";
+  if (d.away === 1) return "1 stop away";
+  return d.away + " stops away";
+}
+
+function departureRow(d){
+  const color = routeColor(d.route);
+  const mins = Math.round((d.epoch - Date.now() / 1000) / 60);
+  const cls = d.delay != null ? (d.delay > 90 ? "late" : d.delay < -90 ? "early" : "ontime") : "";
+  const far = howFar(d);
+  const chip = d.delay != null ? delayChip(d.delay).replace(/<[^>]+>/g, "") : "";
+  return `<div class="row${d.live && d.started && d.away <= 1 ? " close" : ""}"${
+      d.vehicle ? ` data-veh="${escapeHtml(d.vehicle.id)}"` : ""}>
+    <span class="badge" style="background:${color};color:${textOn(color)}">${escapeHtml(routeName(d.route))}</span>
+    <span class="body">
+      <span class="head">${escapeHtml(d.dest)}</span>
+      <span class="meta">${epochHHMM(d.epoch)}${far ? " \u00b7 " + escapeHtml(far) : ""}${
+        d.live ? "" : ' <span style="opacity:.6">timetable</span>'}</span>
+    </span>
+    <span class="right">
+      <span class="when ${cls}">${mins <= 0 ? "due" : mins + "\u2032"}</span>
+      <small>${escapeHtml(chip)}</small>
+    </span>
+  </div>`;
+}
+
 function renderDepartures(){
   const el = $("departures");
   if (!state.gtfs){
-    el.innerHTML = emptyBlock("Load the timetable first",
-      "Stop departures need the GTFS timetable as well as the live feed. Setup has the download.");
+    el.innerHTML = emptyBlock(state.gtfsLoading ? "Loading the stop list\u2026" : "Timetable not loaded",
+      state.gtfsLoading
+        ? "Departures need the stop list from the GTFS file. Live positions on the map don't."
+        : "Stop departures need the GTFS stop list. Setup has the download.");
     return;
   }
   if (!state.stopId){
-    el.innerHTML = emptyBlock("Pick a stop", "Search above, then this shows the next departures with live delays applied.");
+    el.innerHTML = emptyBlock("Pick a stop", "Search above, then this shows the next departures, live wherever the feed has them.");
     return;
   }
 
   const now = parisNow();
-  const services = activeServices(now.ymd);
-  const g = state.gtfs;
-  const rows = (g.byStop[state.stopId] || [])
-    .filter(st => {
-      const t = g.trips[st.trip];
-      return t && services.has(t.service) && st.secs >= now.secs - 120 && st.secs <= now.secs + 7200;
-    })
-    .slice(0, 12);
-
-  const byTrip = {};
-  for (const t of state.trips) if (t.tripId) byTrip[t.tripId] = t;
+  const live = liveDepartures(state.stopId);
+  const tt = pickTimetable(state.stopId);
+  const horizon = live.length ? live[live.length - 1].epoch : 0;
+  const filler = tt ? timetableDepartures(tt, state.stopId, now).filter(d => d.epoch > horizon + 60) : [];
+  const rows = live.concat(filler).slice(0, 14);
 
   if (!rows.length){
-    el.innerHTML = emptyBlock("Nothing scheduled in the next two hours",
-      "Either the service has finished for the day, or the loaded timetable doesn't cover today.");
+    el.innerHTML = emptyBlock("Nothing due in the next two hours",
+      "The live feed has no more calls here, and no loaded timetable has a service at this stop right now. "
+      + "RTCA runs roughly 06:30\u201319:30 on weekdays with a thinner Sunday service.");
     return;
   }
 
-  el.innerHTML = rows.map(st => {
-    const t = g.trips[st.trip];
-    const tu = byTrip[st.trip];
-    let delay = tu ? tu.delay : null;
-    let predicted = null;
-    if (tu){
-      const s = tu.stops.find(x => x.stopId === state.stopId || x.seq === st.seq);
-      if (s){
-        if (s.depDelay != null) delay = s.depDelay;
-        else if (s.arrDelay != null) delay = s.arrDelay;
-        if (s.depTime) predicted = s.depTime;
-        else if (s.arrTime) predicted = s.arrTime;
-      }
-    }
-    let mins;
-    if (predicted){
-      mins = Math.round((predicted - Date.now() / 1000) / 60);
-    } else {
-      mins = Math.round((st.secs + (delay || 0) - now.secs) / 60);
-    }
-    const live = tu ? "" : ' <span style="opacity:.6">timetable</span>';
-    return `<div class="row">
-      <span class="badge" style="background:${routeColor(t.route)};color:${textOn(routeColor(t.route))}">${escapeHtml(routeName(t.route))}</span>
-      <span class="body">
-        <span class="head">${escapeHtml(t.headsign || headsign(st.trip, t.route))}</span>
-        <span class="meta">${secsToHHMM(st.secs)} scheduled${live}</span>
-      </span>
-      <span class="right">
-        <span class="when ${delay != null ? (delay > 90 ? "late" : delay < -90 ? "early" : "ontime") : ""}">
-          ${mins <= 0 ? "due" : mins + "′"}
-        </span>
-        <small>${delay != null ? delayChip(delay).replace(/<[^>]+>/g, "") : ""}</small>
-      </span>
-    </div>`;
-  }).join("");
+  let note = "";
+  if (!live.length && tt && !tt.ref.today){
+    note = "No live predictions here right now, so these are the " + tt.label
+         + " timetable for " + dayLabel(tt.ref.ymd)
+         + " \u2014 RTCA hasn't published one covering today.";
+  } else if (filler.length && tt && !tt.ref.today){
+    note = "Live for the next " + Math.max(1, Math.round((horizon - Date.now() / 1000) / 60))
+         + " min, then the " + tt.label + " timetable for " + dayLabel(tt.ref.ymd)
+         + " \u2014 RTCA hasn't published one covering today.";
+  } else if (live.length && !filler.length){
+    note = "Live from the trip-update feed, which runs about two hours ahead.";
+  }
+
+  el.innerHTML = (note ? '<div class="ttnote">' + escapeHtml(note) + "</div>" : "")
+               + rows.map(departureRow).join("");
+
+  el.querySelectorAll(".row[data-veh]").forEach(r => {
+    r.style.cursor = "pointer";
+    r.addEventListener("click", () => {
+      selectVehicle(r.dataset.veh);
+      const v = state.vehicles.find(x => x.id === r.dataset.veh);
+      if (v && v.lat != null) map.setView([v.lat, v.lon], 15);
+    });
+  });
 }
 
 function renderAll(){
@@ -945,32 +1304,152 @@ function renderAll(){
 /* ------------------------------------------------------------------
    Stop search
 ------------------------------------------------------------------ */
+function haversine(a, b, c, d){
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (c - a) * r, dLon = (d - b) * r;
+  const h = Math.sin(dLat/2) ** 2 + Math.cos(a*r) * Math.cos(c*r) * Math.sin(dLon/2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function stationById(id){
+  const g = state.gtfs;
+  if (!g) return null;
+  return g.stations[id] || (g.stops[id] ? { id, name: g.stops[id].name, lat: g.stops[id].lat, lon: g.stops[id].lon, stops: [id] } : null);
+}
+
+function setStop(id){
+  const st = stationById(id);
+  if (!st) return;
+  state.stopId = st.id;
+  state.stopName = st.name;
+  $("stopSearch").value = st.name;
+  $("stopResults").innerHTML = "";
+  if (stopMarker) map.removeLayer(stopMarker);
+  stopMarker = L.marker([st.lat, st.lon], {
+    icon: L.divIcon({ className: "", html: '<div class="stop-dot"></div>', iconSize: [10, 10] })
+  }).addTo(map).bindPopup(escapeHtml(st.name));
+  map.setView([st.lat, st.lon], 15);
+  try { localStorage.setItem("rtca-stop", st.id); } catch (err) {}
+  renderDepartures();
+}
+
+function renderStopResults(list){
+  const box = $("stopResults");
+  box.innerHTML = list.map(s => {
+    const d = state.here ? haversine(state.here.lat, state.here.lon, s.lat, s.lon) : null;
+    const far = d == null ? "" : d < 950 ? Math.round(d) + " m away" : (d / 1000).toFixed(1) + " km away";
+    return `<button class="row" data-stop="${escapeHtml(s.id)}">
+       <span class="body"><span class="head">${escapeHtml(s.name)}</span>
+       ${far ? '<span class="meta">' + far + "</span>" : ""}</span>
+     </button>`;
+  }).join("");
+  box.querySelectorAll("button.row").forEach(b =>
+    b.addEventListener("click", () => setStop(b.dataset.stop)));
+}
+
 $("stopSearch").addEventListener("input", e => {
   const q = e.target.value.trim().toLowerCase();
-  const box = $("stopResults");
-  if (!state.gtfs || q.length < 2){ box.innerHTML = ""; return; }
-  const hits = state.gtfs.stopList
-    .filter(s => s.name.toLowerCase().includes(q))
-    .slice(0, 8);
-  box.innerHTML = hits.map(s =>
-    `<button class="row" data-stop="${escapeHtml(s.id)}">
-       <span class="body"><span class="head">${escapeHtml(s.name)}</span></span>
-     </button>`).join("");
-  box.querySelectorAll("button.row").forEach(b => b.addEventListener("click", () => {
-    state.stopId = b.dataset.stop;
-    state.stopName = state.gtfs.stops[state.stopId].name;
-    $("stopSearch").value = state.stopName;
-    box.innerHTML = "";
-    const s = state.gtfs.stops[state.stopId];
-    if (stopMarker) map.removeLayer(stopMarker);
-    stopMarker = L.marker([s.lat, s.lon], {
-      icon: L.divIcon({ className: "", html: '<div class="stop-dot"></div>', iconSize: [10, 10] })
-    }).addTo(map).bindPopup(escapeHtml(s.name));
-    map.setView([s.lat, s.lon], 15);
-    try { localStorage.setItem("rtca-stop", state.stopId); } catch (err) {}
-    renderDepartures();
-  }));
+  if (!state.gtfs || q.length < 2){ $("stopResults").innerHTML = ""; return; }
+  let hits = state.gtfs.stopList.filter(s => s.name.toLowerCase().includes(q));
+  if (state.here){
+    hits.sort((a, b) => haversine(state.here.lat, state.here.lon, a.lat, a.lon)
+                      - haversine(state.here.lat, state.here.lon, b.lat, b.lon));
+  }
+  renderStopResults(hits.slice(0, 8));
 });
+
+$("nearMe").addEventListener("click", () => {
+  if (!state.gtfs) return;
+  locate(false, () => {
+    if (!state.here) return;
+    const near = state.gtfs.stopList
+      .map(s => ({ s, d: haversine(state.here.lat, state.here.lon, s.lat, s.lon) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 5)
+      .map(x => x.s);
+    if (!near.length) return;
+    $("stopSearch").value = "";
+    renderStopResults(near);
+    setStop(near[0].id);
+  });
+});
+
+/* ------------------------------------------------------------------
+   Where you are
+------------------------------------------------------------------ */
+let hereLayer = null, hereWatch = null, herePending = [];
+
+function paintHere(){
+  const h = state.here;
+  if (!h) return;
+  if (!hereLayer){
+    hereLayer = L.layerGroup().addTo(map);
+    hereLayer._acc = L.circle([h.lat, h.lon], {
+      radius: h.acc, color: "#2F6690", weight: 1, fillColor: "#2F6690", fillOpacity: .1
+    }).addTo(hereLayer);
+    hereLayer._dot = L.marker([h.lat, h.lon], {
+      icon: L.divIcon({ className: "", html: '<div class="here-dot" style="width:14px;height:14px"></div>', iconSize: [14, 14] }),
+      interactive: false, zIndexOffset: 500
+    }).addTo(hereLayer);
+  } else {
+    hereLayer._acc.setLatLng([h.lat, h.lon]).setRadius(h.acc);
+    hereLayer._dot.setLatLng([h.lat, h.lon]);
+  }
+  const btn = document.querySelector(".locate-btn");
+  if (btn) btn.classList.add("on");
+}
+
+function locate(pan, then){
+  if (!navigator.geolocation){
+    setGtfsState("This browser has no location support.");
+    return;
+  }
+  if (then) herePending.push(then);
+  if (state.here){
+    if (pan) map.setView([state.here.lat, state.here.lon], 16);
+    herePending.splice(0).forEach(fn => fn());
+    if (hereWatch != null) return;
+  }
+  if (hereWatch != null){ if (pan) state.panHere = true; return; }
+  state.panHere = !!pan;
+  hereWatch = navigator.geolocation.watchPosition(pos => {
+    state.here = { lat: pos.coords.latitude, lon: pos.coords.longitude,
+                   acc: Math.max(10, pos.coords.accuracy || 30) };
+    paintHere();
+    if (state.panHere){ map.setView([state.here.lat, state.here.lon], 16); state.panHere = false; }
+    herePending.splice(0).forEach(fn => fn());
+  }, err => {
+    navigator.geolocation.clearWatch(hereWatch);
+    hereWatch = null;
+    herePending.splice(0);
+    const box = $("stopResults");
+    if (box) box.innerHTML = '<div class="empty"><strong>Location unavailable</strong>'
+      + escapeHtml(err.code === 1 ? "The browser blocked the location request \u2014 allow it for this site and try again."
+                                  : "Couldn't get a fix. Search for the stop by name instead.") + "</div>";
+  }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+}
+
+const LocateControl = L.Control.extend({
+  options: { position: "bottomright" },
+  onAdd(){
+    const box = L.DomUtil.create("div", "leaflet-bar leaflet-control");
+    const a = L.DomUtil.create("a", "locate-btn", box);
+    a.href = "#";
+    a.title = "Show my location";
+    a.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'
+      + '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
+      + '<path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>';
+    L.DomEvent.on(a, "click", L.DomEvent.stop).on(a, "click", () => locate(true));
+    return box;
+  }
+});
+map.addControl(new LocateControl());
+
+/* Don't prompt on load, but do pick the dot back up if it's already allowed. */
+if (navigator.permissions && navigator.permissions.query){
+  navigator.permissions.query({ name: "geolocation" })
+    .then(r => { if (r.state === "granted") locate(false); })
+    .catch(() => {});
+}
 
 /* ------------------------------------------------------------------
    Tabs, buttons
@@ -995,9 +1474,11 @@ $("saveProxy").addEventListener("click", () => {
 
 function setGtfsState(msg){ $("gtfsState").textContent = msg; }
 
-$("loadGtfs").addEventListener("click", async () => {
+async function downloadGtfs(){
   $("loadGtfs").disabled = true;
-  setGtfsState("Downloading timetable…");
+  state.gtfsLoading = true;
+  setGtfsState("Downloading timetable\u2026");
+  renderDepartures();
   try {
     const res = await fetch(withProxy(GTFS_ZIP));
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -1006,9 +1487,39 @@ $("loadGtfs").addEventListener("click", async () => {
   } catch (e) {
     setGtfsState("Download failed (" + e.message + "). Save gtfs.zip from transport.data.gouv.fr and pick it below.");
   } finally {
+    state.gtfsLoading = false;
     $("loadGtfs").disabled = false;
+    renderDepartures();
   }
-});
+}
+$("loadGtfs").addEventListener("click", downloadGtfs);
+
+/* The published edition expires every holiday. transport.data.gouv.fr keeps
+   the previous ones, and the one before the current is the last full term-time
+   timetable — the nearest thing to a real answer on a day like today. */
+async function loadTermTimetable(){
+  if (state.gtfsTerm || state.termTried) return;
+  state.termTried = true;
+  let url = TERM_GTFS_FALLBACK, when = null;
+  try {
+    const res = await fetch(DATASET_API);
+    if (res.ok){
+      const hist = ((await res.json()).history || [])
+        .map(h => h.payload)
+        .filter(h => h && h.permanent_url && h.download_datetime)
+        .sort((a, b) => a.download_datetime < b.download_datetime ? 1 : -1);
+      if (hist[1]){ url = hist[1].permanent_url; when = hist[1].download_datetime; }
+    }
+  } catch (e) { /* fall through to the pinned copy */ }
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    state.gtfsTerm = await buildGtfs(await res.blob());
+    state.gtfsTermLabel = "school-term"
+      + (when ? " (" + new Date(when).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) + ")" : "");
+    renderDepartures();
+  } catch (e) { /* live predictions still work without it */ }
+}
 
 $("gtfsFile").addEventListener("change", async e => {
   const f = e.target.files[0];
@@ -1024,21 +1535,29 @@ $("gtfsFile").addEventListener("change", async e => {
 
 function afterGtfs(){
   const g = state.gtfs;
-  setGtfsState(Object.keys(g.routes).length + " lines, " + g.stopList.length + " stops loaded.");
+  const today = parisNow().ymd;
+  const lastDay = g.cal.reduce((m, c) => (c.end_date > m ? c.end_date : m), "");
+  const covers = activeServices(g, today).size > 0;
+  setGtfsState(Object.keys(g.routes).length + " lines, " + g.stopList.length + " stops loaded."
+    + (covers ? "" : " This edition ran out on " + (lastDay ? dayLabel(lastDay) : "an earlier date")
+                     + ", so departures come from the live feed, backed by the last term-time edition."));
   try {
     const saved = localStorage.getItem("rtca-stop");
-    if (saved && g.stops[saved]){
-      state.stopId = saved;
-      state.stopName = g.stops[saved].name;
+    const station = saved && (g.stationOf[saved] || (g.stations[saved] ? saved : null));
+    if (station && stationById(station)){
+      state.stopId = station;
+      state.stopName = stationById(station).name;
       $("stopSearch").value = state.stopName;
     }
   } catch (e) {}
+  if (!covers) loadTermTimetable();
   renderAll();
 }
 
-setGtfsState("Not loaded — live positions work without it, stop departures don't.");
+setGtfsState("Not loaded \u2014 live positions work without it, stop departures don't.");
 renderAlerts();
 refresh();
+downloadGtfs();
 setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 </script>
